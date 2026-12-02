@@ -1,6 +1,7 @@
 package com.milkscaleapp.camera
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
@@ -16,6 +17,15 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -23,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var preview: PreviewView
     private lateinit var status: TextView
     private lateinit var toggle: Button
+    private lateinit var driveButton: Button
     private var capture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var segment = 0
@@ -39,11 +50,55 @@ class MainActivity : AppCompatActivity() {
         preview = PreviewView(this)
         status = TextView(this).apply { text = "Recording is off"; textSize = 16f; setPadding(16,12,16,12) }
         toggle = Button(this).apply { text = "Start recording"; setOnClickListener { if (recording == null) startSegment() else stopRecording() } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(preview, LinearLayout.LayoutParams(-1,0,1f)); addView(status); addView(toggle) }
+        driveButton = Button(this).apply {
+            text = if (savedAccount() == null) "Connect Google Drive" else "Google Drive connected"
+            setOnClickListener { connectDrive() }
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(preview, LinearLayout.LayoutParams(-1,0,1f))
+            addView(status); addView(toggle); addView(driveButton)
+        }
         setContentView(layout)
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this,it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissionRequest.launch(needed)
+    }
+
+    private fun savedAccount(): String? = getSharedPreferences("drive", MODE_PRIVATE).getString("account", null)
+
+    private fun connectDrive() {
+        val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestScopes(Scope("https://www.googleapis.com/auth/drive.file"))
+            .build()
+        startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
+    }
+
+    @Deprecated("Legacy callback used by Google Sign-In")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 701) return
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+            val email = account.email ?: throw IllegalStateException("Google account email unavailable")
+            getSharedPreferences("drive", MODE_PRIVATE).edit().putString("account", email).apply()
+            driveButton.text = "Google Drive connected"
+            status.text = "Drive connected. Uploads will resume when internet is available."
+            File(getExternalFilesDir(null), "recordings").listFiles()?.filter { it.isFile && it.extension == "mp4" }?.forEach { queueDriveUpload(it) }
+        } catch (e: Exception) {
+            status.text = "Google Drive sign-in failed: " + (e.localizedMessage ?: "Please try again")
+        }
+    }
+
+    private fun queueDriveUpload(file: File) {
+        val account = savedAccount() ?: return
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
+            .setConstraints(constraints)
+            .setInputData(Data.Builder().putString("path", file.absolutePath).putString("account", account).build())
+            .build()
+        WorkManager.getInstance(this).enqueue(request)
     }
 
     private fun bindCamera() {
@@ -68,7 +123,8 @@ class MainActivity : AppCompatActivity() {
                 is VideoRecordEvent.Start -> { status.text = "● Recording — clips split every 5 minutes"; toggle.text = "Stop recording" }
                 is VideoRecordEvent.Finalize -> {
                     recording = null
-                    if (event.hasError()) status.text = "Recording error: ${event.error}" else status.text = "Saved: ${file.name}"
+                    if (event.hasError()) status.text = "Recording error: ${event.error}"
+                    else { status.text = "Saved locally: ${file.name}"; queueDriveUpload(file) }
                     toggle.text = "Start recording"
                 }
             }
