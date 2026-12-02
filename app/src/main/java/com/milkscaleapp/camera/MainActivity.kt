@@ -27,7 +27,7 @@ class MainActivity : AppCompatActivity() {
     private var recording: Recording? = null
     private var segment = 0
     private val handler = Handler(Looper.getMainLooper())
-    private val mainExecutor: Executor by lazy { ContextCompat.getMainExecutor(this) }
+    private val uiExecutor: Executor by lazy { ContextCompat.getMainExecutor(this) }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (it[Manifest.permission.CAMERA] == true && it[Manifest.permission.RECORD_AUDIO] == true) bindCamera()
@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
             capture = VideoCapture.withOutput(recorder)
             try { provider.unbindAll(); provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, capture) }
             catch (e: Exception) { status.text = "Camera unavailable: ${e.localizedMessage}" }
-        }, mainExecutor)
+        }, uiExecutor)
     }
 
     private fun startSegment() {
@@ -63,7 +63,7 @@ class MainActivity : AppCompatActivity() {
         val dir = File(getExternalFilesDir(null), "recordings").apply { mkdirs() }
         val file = File(dir, "Camera_${System.currentTimeMillis()}_${segment++}.mp4")
         val options = FileOutputOptions.Builder(file).build()
-        recording = video.output.prepareRecording(this, options).withAudioEnabled().start(mainExecutor) { event ->
+        recording = video.output.prepareRecording(this, options).withAudioEnabled().start(uiExecutor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> { status.text = "● Recording — clips split every 5 minutes"; toggle.text = "Stop recording" }
                 is VideoRecordEvent.Finalize -> {
