@@ -61,27 +61,55 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         preview = PreviewView(this).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         status = TextView(this).apply {
-            text = "Recording is off"; textSize = 16f; setPadding(16,12,16,12)
+            text = "Ready • Recording is off"
+            textSize = 14f
+            setTextColor(android.graphics.Color.rgb(45, 55, 72))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            maxLines = 2
         }
         toggle = Button(this).apply {
-            text = "Start recording"; minHeight = dp(52)
+            text = "Start recording"
+            minHeight = dp(50)
+            isAllCaps = false
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
         driveButton = Button(this).apply {
-            text = driveButtonText(); minHeight = dp(52); isEnabled = true; alpha = 1f
+            text = driveButtonText()
+            minHeight = dp(48)
+            isAllCaps = false
             setOnClickListener { connectDrive() }
+        }
+        val title = TextView(this).apply {
+            text = "CAMERA"
+            textSize = 20f
+            setTextColor(android.graphics.Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setBackgroundColor(android.graphics.Color.rgb(20, 42, 74))
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(10))
+            setBackgroundColor(android.graphics.Color.rgb(245, 247, 251))
+            addView(status, LinearLayout.LayoutParams(-1, -2))
+            addView(toggle, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(4)
+            })
+            addView(driveButton, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(6)
+            })
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.BLACK)
+            addView(title, LinearLayout.LayoutParams(-1, -2))
             addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(status, LinearLayout.LayoutParams(-1, -2))
-            addView(toggle, LinearLayout.LayoutParams(-1, -2))
-            addView(driveButton, LinearLayout.LayoutParams(-1, -2))
-            setPadding(dp(6), 0, dp(6), dp(8))
+            addView(controls, LinearLayout.LayoutParams(-1, -2))
         }
         ViewCompat.setOnApplyWindowInsetsListener(layout) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(dp(6) + bars.left, bars.top, dp(6) + bars.right, dp(8) + bars.bottom)
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
         setContentView(layout)
@@ -171,7 +199,7 @@ class MainActivity : AppCompatActivity() {
         recording = video.output.prepareRecording(this, options).withAudioEnabled().start(uiExecutor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> {
-                    status.text = "● Recording — clips split every 3 minutes"
+                    status.text = "● Recording in progress • automatic 3-minute clips"
                     toggle.text = "Stop recording"
                     handler.removeCallbacks(segmentTimer)
                     handler.postDelayed(segmentTimer, 180000L)
