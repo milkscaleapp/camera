@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,7 +38,14 @@ class MainActivity : AppCompatActivity() {
     private var capture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var segment = 0
+    private var rotateAfterFinalize = false
     private val handler = Handler(Looper.getMainLooper())
+    private val segmentTimer = Runnable {
+        if (recording != null) {
+            rotateAfterFinalize = true
+            recording?.stop()
+        }
+    }
     private val uiExecutor: Executor by lazy { ContextCompat.getMainExecutor(this) }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -56,10 +64,12 @@ class MainActivity : AppCompatActivity() {
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
             addView(preview, LinearLayout.LayoutParams(-1,0,1f))
             addView(status); addView(toggle); addView(driveButton)
         }
         setContentView(layout)
+        layout.requestApplyInsets()
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this,it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissionRequest.launch(needed)
@@ -118,27 +128,41 @@ class MainActivity : AppCompatActivity() {
         val dir = File(getExternalFilesDir(null), "recordings").apply { mkdirs() }
         val file = File(dir, "Camera_${System.currentTimeMillis()}_${segment++}.mp4")
         val options = FileOutputOptions.Builder(file).build()
+        rotateAfterFinalize = false
         recording = video.output.prepareRecording(this, options).withAudioEnabled().start(uiExecutor) { event ->
             when (event) {
-                is VideoRecordEvent.Start -> { status.text = "● Recording — clips split every 5 minutes"; toggle.text = "Stop recording" }
+                is VideoRecordEvent.Start -> {
+                    status.text = "● Recording — clips split every 3 minutes"
+                    toggle.text = "Stop recording"
+                    handler.removeCallbacks(segmentTimer)
+                    handler.postDelayed(segmentTimer, 3 * 60 * 1000L)
+                }
                 is VideoRecordEvent.Finalize -> {
+                    handler.removeCallbacks(segmentTimer)
                     recording = null
                     if (event.hasError()) status.text = "Recording error: ${event.error}"
                     else { status.text = "Saved locally: ${file.name}"; queueDriveUpload(file) }
                     toggle.text = "Start recording"
+                    if (rotateAfterFinalize && !isFinishing && !isDestroyed) {
+                        rotateAfterFinalize = false
+                        startSegment()
+                    }
                 }
             }
         }
-        handler.postDelayed({ if (recording != null) { recording?.stop(); recording = null; handler.postDelayed({ if (!isFinishing) startSegment() }, 500) } }, 5 * 60 * 1000L)
     }
 
     private fun stopRecording() {
-        handler.removeCallbacksAndMessages(null)
+        handler.removeCallbacks(segmentTimer)
+        rotateAfterFinalize = false
         recording?.stop()
-        recording = null
         toggle.text = "Start recording"
-        status.text = "Recording stopped"
+        status.text = "Stopping — saving the current clip…"
     }
 
-    override fun onDestroy() { stopRecording(); super.onDestroy() }
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        recording?.stop()
+        super.onDestroy()
+    }
 }
