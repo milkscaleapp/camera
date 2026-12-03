@@ -1,12 +1,13 @@
 package com.milkscaleapp.camera
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
+import android.provider.MediaStore
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -41,10 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var rotateAfterFinalize = false
     private val handler = Handler(Looper.getMainLooper())
     private val segmentTimer = Runnable {
-        if (recording != null) {
-            rotateAfterFinalize = true
-            recording?.stop()
-        }
+        if (recording != null) { rotateAfterFinalize = true; recording?.stop() }
     }
     private val uiExecutor: Executor by lazy { ContextCompat.getMainExecutor(this) }
 
@@ -79,9 +77,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun connectDrive() {
         val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail()
-            .requestScopes(Scope("https://www.googleapis.com/auth/drive.file"))
-            .build()
+            .requestEmail().requestScopes(Scope("https://www.googleapis.com/auth/drive.file")).build()
         startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
     }
 
@@ -94,27 +90,22 @@ class MainActivity : AppCompatActivity() {
             val email = account.email ?: throw IllegalStateException("Google account email unavailable")
             getSharedPreferences("drive", MODE_PRIVATE).edit().putString("account", email).apply()
             driveButton.text = "Google Drive connected"
-            status.text = "Drive connected. Uploads will resume when internet is available."
-            File(getExternalFilesDir(null), "recordings").listFiles()?.filter { it.isFile && it.extension == "mp4" }?.forEach { queueDriveUpload(it) }
-        } catch (e: Exception) {
-            status.text = "Google Drive sign-in failed: " + (e.localizedMessage ?: "Please try again")
-        }
+            status.text = "Drive connected. New clips will upload when internet is available."
+        } catch (e: Exception) { status.text = "Google Drive sign-in failed: " + (e.localizedMessage ?: "Please try again") }
     }
 
-    private fun queueDriveUpload(file: File) {
+    private fun queueDriveUpload(uri: android.net.Uri) {
         val account = savedAccount() ?: return
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
-            .setConstraints(constraints)
-            .setInputData(Data.Builder().putString("path", file.absolutePath).putString("account", account).build())
-            .build()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInputData(Data.Builder().putString("uri", uri.toString()).putString("account", account).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
 
     private fun bindCamera() {
-        val providerFuture = ProcessCameraProvider.getInstance(this)
-        providerFuture.addListener({
-            val provider = providerFuture.get()
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            val provider = future.get()
             val previewUseCase = androidx.camera.core.Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
             capture = VideoCapture.withOutput(recorder)
@@ -125,9 +116,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startSegment() {
         val video = capture ?: run { Toast.makeText(this,"Camera is starting",Toast.LENGTH_SHORT).show(); return }
-        val dir = File(getExternalFilesDir(null), "recordings").apply { mkdirs() }
-        val file = File(dir, "Camera_${System.currentTimeMillis()}_${segment++}.mp4")
-        val options = FileOutputOptions.Builder(file).build()
+        val name = "Camera_${System.currentTimeMillis()}_${segment++}.mp4"
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Camera app videos")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val options = MediaStoreOutputOptions.Builder(contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+            .setContentValues(values).build()
         rotateAfterFinalize = false
         recording = video.output.prepareRecording(this, options).withAudioEnabled().start(uiExecutor) { event ->
             when (event) {
@@ -135,34 +132,40 @@ class MainActivity : AppCompatActivity() {
                     status.text = "● Recording — clips split every 3 minutes"
                     toggle.text = "Stop recording"
                     handler.removeCallbacks(segmentTimer)
-                    handler.postDelayed(segmentTimer, 3 * 60 * 1000L)
+                    handler.postDelayed(segmentTimer, 180000L)
                 }
                 is VideoRecordEvent.Finalize -> {
                     handler.removeCallbacks(segmentTimer)
                     recording = null
+                    val uri = event.outputResults.outputUri
                     if (event.hasError()) status.text = "Recording error: ${event.error}"
-                    else { status.text = "Saved locally: ${file.name}"; queueDriveUpload(file) }
-                    toggle.text = "Start recording"
-                    if (rotateAfterFinalize && !isFinishing && !isDestroyed) {
-                        rotateAfterFinalize = false
-                        startSegment()
+                    else {
+                        val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                        contentResolver.update(uri, done, null, null)
+                        copyToAppStorage(uri, name)
+                        status.text = "Saved to Movies/Camera app videos"
+                        queueDriveUpload(uri)
                     }
+                    toggle.text = "Start recording"
+                    if (rotateAfterFinalize && !isFinishing && !isDestroyed) { rotateAfterFinalize = false; startSegment() }
                 }
             }
         }
     }
 
+    private fun copyToAppStorage(uri: android.net.Uri, name: String) {
+        try {
+            val dir = File(getExternalFilesDir(null), "recordings").apply { mkdirs() }
+            contentResolver.openInputStream(uri)?.use { input -> File(dir, name).outputStream().use { input.copyTo(it) } }
+        } catch (e: Exception) { status.text = "Saved to phone; app copy failed: ${e.localizedMessage}" }
+    }
+
     private fun stopRecording() {
-        handler.removeCallbacks(segmentTimer)
-        rotateAfterFinalize = false
-        recording?.stop()
-        toggle.text = "Start recording"
-        status.text = "Stopping — saving the current clip…"
+        handler.removeCallbacks(segmentTimer); rotateAfterFinalize = false
+        recording?.stop(); toggle.text = "Start recording"; status.text = "Stopping — saving current clip…"
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        recording?.stop()
-        super.onDestroy()
+        handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy()
     }
 }
