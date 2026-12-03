@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -19,6 +20,9 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.NetworkType
@@ -44,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private val segmentTimer = Runnable {
         if (recording != null) { rotateAfterFinalize = true; recording?.stop() }
     }
+    private val driveScope = Scope("https://www.googleapis.com/auth/drive.file")
     private val uiExecutor: Executor by lazy { ContextCompat.getMainExecutor(this) }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -53,45 +58,82 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preview = PreviewView(this)
-        status = TextView(this).apply { text = "Recording is off"; textSize = 16f; setPadding(16,12,16,12) }
-        toggle = Button(this).apply { text = "Start recording"; setOnClickListener { if (recording == null) startSegment() else stopRecording() } }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        preview = PreviewView(this).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+        status = TextView(this).apply {
+            text = "Recording is off"; textSize = 16f; setPadding(16,12,16,12)
+        }
+        toggle = Button(this).apply {
+            text = "Start recording"; minHeight = dp(52)
+            setOnClickListener { if (recording == null) startSegment() else stopRecording() }
+        }
         driveButton = Button(this).apply {
-            text = if (savedAccount() == null) "Connect Google Drive" else "Google Drive connected"
+            text = driveButtonText(); minHeight = dp(52); isEnabled = true; alpha = 1f
             setOnClickListener { connectDrive() }
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            addView(preview, LinearLayout.LayoutParams(-1,0,1f))
-            addView(status); addView(toggle); addView(driveButton)
+            addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(status, LinearLayout.LayoutParams(-1, -2))
+            addView(toggle, LinearLayout.LayoutParams(-1, -2))
+            addView(driveButton, LinearLayout.LayoutParams(-1, -2))
+            setPadding(dp(6), 0, dp(6), dp(8))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(layout) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(dp(6) + bars.left, bars.top, dp(6) + bars.right, dp(8) + bars.bottom)
+            insets
         }
         setContentView(layout)
-        layout.requestApplyInsets()
+        ViewCompat.requestApplyInsets(layout)
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this,it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissionRequest.launch(needed)
     }
 
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun driveButtonText(): String =
+        if (savedAccount() == null) "Connect Google Drive" else "Google Drive connected"
+
     private fun savedAccount(): String? = getSharedPreferences("drive", MODE_PRIVATE).getString("account", null)
 
     private fun connectDrive() {
+        driveButton.isEnabled = false
+        driveButton.text = "Opening Google sign-in…"
         val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail().requestScopes(Scope("https://www.googleapis.com/auth/drive.file")).build()
-        startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
+            .requestEmail().requestScopes(driveScope).build()
+        try {
+            startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
+        } catch (e: Exception) {
+            driveButton.isEnabled = true
+            driveButton.text = driveButtonText()
+            status.text = "Could not open Google sign-in. Check Google Play services."
+        }
     }
 
-    @Deprecated("Legacy callback used by Google Sign-In")
+    @Deprecated("Legacy callback used for Google Sign-In")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 701) return
+        driveButton.isEnabled = true
         try {
             val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
             val email = account.email ?: throw IllegalStateException("Google account email unavailable")
+            if (!GoogleSignIn.hasPermissions(account, driveScope)) {
+                status.text = "Google Drive permission was not granted. Tap Connect Google Drive and allow access."
+                driveButton.text = "Connect Google Drive"
+                return
+            }
             getSharedPreferences("drive", MODE_PRIVATE).edit().putString("account", email).apply()
             driveButton.text = "Google Drive connected"
             status.text = "Drive connected. New clips will upload when internet is available."
-        } catch (e: Exception) { status.text = "Google Drive sign-in failed: " + (e.localizedMessage ?: "Please try again") }
+        } catch (e: ApiException) {
+            driveButton.text = "Connect Google Drive"
+            status.text = "Google sign-in cancelled or failed (code ${e.statusCode}). Tap to try again."
+        } catch (e: Exception) {
+            driveButton.text = "Connect Google Drive"
+            status.text = "Google Drive connection failed: " + (e.localizedMessage ?: "Please try again")
+        }
     }
 
     private fun queueDriveUpload(uri: android.net.Uri) {
@@ -143,7 +185,8 @@ class MainActivity : AppCompatActivity() {
                         val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
                         contentResolver.update(uri, done, null, null)
                         copyToAppStorage(uri, name)
-                        status.text = "Saved to Movies/Camera app videos"
+                        status.text = if (savedAccount() == null) "Saved on phone. Connect Google Drive to upload clips."
+                            else "Saved on phone; Drive upload queued."
                         queueDriveUpload(uri)
                     }
                     toggle.text = "Start recording"
