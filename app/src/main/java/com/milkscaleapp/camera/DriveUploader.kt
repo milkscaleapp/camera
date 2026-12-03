@@ -14,7 +14,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 object DriveUploader {
-    private const val FOLDER_NAME = "Camera app vedios"
+    private const val FOLDER_NAME = "Camera app videos"
     private const val MIME_FOLDER = "application/vnd.google-apps.folder"
 
     fun upload(context: Context, file: File, accountName: String): Boolean {
