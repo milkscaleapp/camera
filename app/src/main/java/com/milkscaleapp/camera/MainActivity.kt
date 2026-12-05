@@ -13,6 +13,8 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import androidx.core.view.WindowCompat
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +70,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         val root = LinearLayout(this).apply {
@@ -77,9 +80,11 @@ class MainActivity : AppCompatActivity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val brand = label("CAMERA", 20f)
-        drive = action("Connect Drive") { connectDrive() }
+        drive = action("☁") { connectDrive() }.apply { contentDescription = "Connect Google Drive" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(drive, LinearLayout.LayoutParams(-2, dp(42)))
+        top.addView(drive, LinearLayout.LayoutParams(dp(48), dp(42)))
+        flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Flash" }
+        top.addView(flash, LinearLayout.LayoutParams(dp(48), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -92,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(status)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        controls.addView(action("Gallery") {
+        controls.addView(action("▣") {
             try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*") }) }
             catch (_: Exception) { Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show() }
         }, LinearLayout.LayoutParams(0, dp(74), 1f))
@@ -103,17 +108,41 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
         controls.addView(record, LinearLayout.LayoutParams(dp(82), dp(74)))
-        controls.addView(action("Flip") {
+        controls.addView(action("⟳") {
             if (recording != null) Toast.makeText(this@MainActivity, "Stop recording before switching", Toast.LENGTH_SHORT).show()
             else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
         }, LinearLayout.LayoutParams(0, dp(74), 1f))
         root.addView(controls)
-        flash = action("Flash") {
-            val c = camera ?: return@action
-            if (!c.cameraInfo.hasFlashUnit()) Toast.makeText(this@MainActivity, "Flash unavailable", Toast.LENGTH_SHORT).show()
-            else { torch = !torch; c.cameraControl.enableTorch(torch); flash.text = if (torch) "Flash on" else "Flash" }
-        }
-        root.addView(flash, LinearLayout.LayoutParams(-1, dp(42)))
+        val zoomRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        zoomRow.addView(label("＋", 18f), LinearLayout.LayoutParams(dp(28), dp(36)))
+        val zoom = SeekBar(this).apply { max = 100 }
+        zoomRow.addView(zoom, LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(zoomRow, LinearLayout.LayoutParams(-1, dp(38)))
+        zoom.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val state = camera?.cameraInfo?.zoomState?.value ?: return
+                camera?.cameraControl?.setZoomRatio(state.minZoomRatio + (state.maxZoomRatio - state.minZoomRatio) * progress / 100f)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        val exposureRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val exposureLabel = label("☼ 50%", 13f)
+        exposureRow.addView(exposureLabel, LinearLayout.LayoutParams(dp(58), dp(36)))
+        val exposure = SeekBar(this).apply { max = 100; progress = 50 }
+        exposureRow.addView(exposure, LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(exposureRow, LinearLayout.LayoutParams(-1, dp(38)))
+        exposure.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val c = camera ?: return
+                val range = c.cameraInfo.exposureState.exposureCompensationRange
+                val index = range.lower + ((range.upper - range.lower) * progress / 100f).toInt()
+                c.cameraControl.setExposureCompensationIndex(index)
+                exposureLabel.text = "☼ ${progress}%"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
         setContentView(root)
         val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
@@ -134,6 +163,11 @@ class MainActivity : AppCompatActivity() {
     }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun toggleFlash() {
+        val c = camera ?: return
+        if (!c.cameraInfo.hasFlashUnit()) Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show()
+        else { torch = !torch; c.cameraControl.enableTorch(torch); flash.text = if (torch) "ϟ✓" else "ϟ" }
+    }
     private fun connectDrive() {
         val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestScopes(scope).build()
         startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
@@ -155,7 +189,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateDriveLabel() {
         val account = GoogleSignIn.getLastSignedInAccount(this)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-        drive.text = if (connected) "Drive connected" else "Connect Drive"
+        drive.text = if (connected) "☁✓" else "☁"
         if (recording == null) status.text = if (connected) "Ready • phone save + automatic Drive backup" else "Connect Google Drive to enable recording"
     }
 
