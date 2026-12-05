@@ -68,9 +68,9 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (recording != null) {
                 val elapsed = ((System.currentTimeMillis() - recordingStartedAt) / 1000).coerceAtLeast(0)
-                status.text = "● REC  ${formatTime(elapsed)}   •   Parts saved: $completedParts"
+                status.text = ""
             } else {
-                status.text = "Ready • Parts saved: $completedParts"
+                status.text = ""
             }
             handler.postDelayed(this, 1000)
         }
@@ -88,17 +88,17 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         preview = PreviewView(this).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         status = TextView(this).apply {
-            text = "Ready • Parts saved: 0"; textSize = 14f
+            text = ""; textSize = 14f
             setTextColor(android.graphics.Color.rgb(45,55,72)); setPadding(dp(12),dp(8),dp(12),dp(8)); maxLines = 2
         }
         toggle = Button(this).apply {
-            text = "Start recording"; minHeight = dp(48); isAllCaps = false
+            text = ""; minHeight = dp(48); isAllCaps = false
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
         driveButton = Button(this).apply {
-            text = "☁"; textSize = 20f; minWidth = dp(40); minHeight = dp(40); isAllCaps = false
+            text = ""; textSize = 20f; minWidth = dp(40); minHeight = dp(40); isAllCaps = false
             contentDescription = "Connect Google Drive"
-            visibility = if (savedAccount() == null) android.view.View.VISIBLE else android.view.View.GONE
+            visibility = android.view.View.VISIBLE
             setTextColor(android.graphics.Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             setOnClickListener { connectDrive() }
         }
@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(18),dp(12),dp(18),dp(12)); setBackgroundColor(black)
         }
         val flash = TextView(this).apply {
-            text = "⚡"; textSize=22f; setTextColor(white); gravity=android.view.Gravity.CENTER
+            text = ""; textSize=22f; setTextColor(white); gravity=android.view.Gravity.CENTER
             setPadding(dp(8),dp(4),dp(8),dp(4)); contentDescription = "Torch off"
             setOnClickListener {
                 val c = camera ?: return@setOnClickListener
@@ -152,21 +152,21 @@ class MainActivity : AppCompatActivity() {
         gestureLabel = TextView(this).apply { text=""; textSize=18f; setTextColor(white); gravity=android.view.Gravity.CENTER; visibility=android.view.View.GONE }
         val status = this.status
         status.setTextColor(white); status.setBackgroundColor(black); status.gravity=android.view.Gravity.CENTER
-        zoomLabel = TextView(this).apply { text="1x"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
+        zoomLabel = TextView(this).apply { text=""; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
         val zoomRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12),0,dp(12),0); setBackgroundColor(black) }
         zoomRow.addView(zoomLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
         zoomRow.addView(zoomSlider,LinearLayout.LayoutParams(0,dp(38),1f))
         val exposureRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12),0,dp(12),0); setBackgroundColor(black) }
-        val exposureLabel = TextView(this).apply { text="EV"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
+        val exposureLabel = TextView(this).apply { text=""; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
         exposureRow.addView(exposureLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
         exposureRow.addView(exposureSlider,LinearLayout.LayoutParams(0,dp(38),1f))
         val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setBackgroundColor(black) }
         val bottom = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(black); setPadding(dp(14),dp(4),dp(14),dp(12)) }
         val actionRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(0,dp(8),0,dp(8)) }
-        val gallery = TextView(this).apply { text="🏞️"; textSize=38f; setTextColor(white); gravity=android.view.Gravity.CENTER; contentDescription="Gallery"; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
+        val gallery = TextView(this).apply { text=""; textSize=38f; setTextColor(white); gravity=android.view.Gravity.CENTER; contentDescription="Gallery"; setOnClickListener { val i=Intent(Intent.ACTION_PICK,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); i.type="video/*"; startActivity(i) } }
         toggle.text=""; toggle.textSize=22f; toggle.setTextColor(android.graphics.Color.RED); toggle.backgroundTintList=android.content.res.ColorStateList.valueOf(android.graphics.Color.RED); toggle.minWidth=dp(78); toggle.minHeight=dp(78); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) }
-        val flip = TextView(this).apply { text="⟳"; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener {
-            if (recording != null) { status.text="Stop recording before switching cameras."; return@setOnClickListener }
+        val flip = TextView(this).apply { text=""; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener {
+            if (recording != null) { status.text=""; return@setOnClickListener }
             cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             torchOn = false
             bindCamera()
@@ -224,10 +224,10 @@ class MainActivity : AppCompatActivity() {
     private fun savedAccount():String?=getSharedPreferences("drive",MODE_PRIVATE).getString("account",null)
 
     private fun connectDrive() {
-        driveButton.isEnabled=false; driveButton.text="Opening sign-in…"
+        driveButton.isEnabled=false; driveButton.text=""
         val options=GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestScopes(driveScope).build()
         try { startActivityForResult(GoogleSignIn.getClient(this,options).signInIntent,701) }
-        catch(e:Exception){ driveButton.isEnabled=true; driveButton.text="Connect Google Drive"; status.text="Could not open Google sign-in." }
+        catch(e:Exception){ driveButton.isEnabled=true; driveButton.text=""; status.text="" }
     }
 
     @Deprecated("Legacy callback used for Google Sign-In")
@@ -237,11 +237,11 @@ class MainActivity : AppCompatActivity() {
         try {
             val account=GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
             val email=account.email ?: throw IllegalStateException("Google account email unavailable")
-            if(!GoogleSignIn.hasPermissions(account,driveScope)){ driveButton.text="Connect Google Drive"; status.text="Drive permission not granted."; return }
+            if(!GoogleSignIn.hasPermissions(account,driveScope)){ driveButton.text=""; status.text=""; return }
             getSharedPreferences("drive",MODE_PRIVATE).edit().putString("account",email).apply()
-            driveButton.visibility=android.view.View.GONE
-        } catch(e:ApiException){ driveButton.text="Connect Google Drive"; status.text="Google sign-in failed (code ${e.statusCode})." }
-        catch(e:Exception){ driveButton.text="Connect Google Drive"; status.text="Google Drive connection failed." }
+            driveButton.visibility=android.view.View.VISIBLE; driveButton.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.TRANSPARENT); setStroke(dp(1),android.graphics.Color.WHITE) }
+        } catch(e:ApiException){ driveButton.text=""; status.text="" }
+        catch(e:Exception){ driveButton.text=""; status.text="" }
     }
 
     private fun queueDriveUpload(uri:android.net.Uri) {
@@ -263,11 +263,12 @@ class MainActivity : AppCompatActivity() {
                 provider.unbindAll()
                 camera=provider.bindToLifecycle(this,cameraSelector,previewUseCase,capture)
                 zoomSlider.progress=0
-            } catch(e:Exception){ status.text="Camera unavailable: ${e.localizedMessage}" }
+            } catch(e:Exception){ status.text="" }
         },uiExecutor)
     }
 
     private fun startSegment() {
+        if (savedAccount() == null || !GoogleSignIn.hasPermissions(GoogleSignIn.getLastSignedInAccount(this), driveScope)) { driveButton.visibility=android.view.View.VISIBLE; return }
         val video=capture ?: run { Toast.makeText(this,"Camera is starting",Toast.LENGTH_SHORT).show(); return }
         val name="Camera_${System.currentTimeMillis()}_${completedParts+1}.mp4"
         val values=ContentValues().apply {
@@ -278,16 +279,16 @@ class MainActivity : AppCompatActivity() {
         rotateAfterFinalize=false
         recording=video.output.prepareRecording(this,options).withAudioEnabled().start(uiExecutor){event->
             when(event){
-                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text="•"; toggle.textSize=24f; toggle.setTextColor(android.graphics.Color.RED); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE); setStroke(dp(5),android.graphics.Color.WHITE) }; handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
+                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(2),android.graphics.Color.WHITE) }; handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
                 is VideoRecordEvent.Finalize->{
                     handler.removeCallbacks(segmentTimer); recording=null
                     val uri=event.outputResults.outputUri
-                    if(event.hasError()) status.text="Recording error: ${event.error}"
+                    if(event.hasError()) status.text=""
                     else {
                         contentResolver.update(uri,ContentValues().apply{put(MediaStore.Video.Media.IS_PENDING,0)},null,null)
                         copyToAppStorage(uri,name); completedParts++; queueDriveUpload(uri)
                     }
-                    toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) }
+                    toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(2),android.graphics.Color.WHITE) }
                     if(rotateAfterFinalize && !isFinishing && !isDestroyed){ rotateAfterFinalize=false; startSegment() }
                 }
             }
@@ -299,6 +300,6 @@ class MainActivity : AppCompatActivity() {
         catch(e:Exception){ status.text="Phone copy failed: ${e.localizedMessage}" }
     }
 
-    private fun stopRecording(){ handler.removeCallbacks(segmentTimer); rotateAfterFinalize=false; recording?.stop(); toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) } }
+    private fun stopRecording(){ handler.removeCallbacks(segmentTimer); rotateAfterFinalize=false; recording?.stop(); toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(2),android.graphics.Color.WHITE) } }
     override fun onDestroy(){ handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy() }
 }
