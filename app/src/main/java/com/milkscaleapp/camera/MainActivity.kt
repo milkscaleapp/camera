@@ -140,7 +140,6 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     if(mode=="Video") { status.text="Video mode selected" }
                     else { status.text="$mode mode is not available yet; recording remains in Video mode." }
-                    modesForSelection(modeRow,mode)
                 }
             }
             modeRow.addView(item,LinearLayout.LayoutParams(0,dp(42),1f))
