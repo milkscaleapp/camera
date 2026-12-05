@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     private var capture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var camera: Camera? = null
+    private var cameraSelector: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
     private var completedParts = 0
     private var rotateAfterFinalize = false
     private var torchOn = false
@@ -152,14 +153,16 @@ class MainActivity : AppCompatActivity() {
         exposureRow.addView(exposureLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
         exposureRow.addView(exposureSlider,LinearLayout.LayoutParams(0,dp(38),1f))
         val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(dp(4),dp(12),dp(4),dp(8)); setBackgroundColor(black) }
-        val modes = listOf("Time-lapse","Video","Photo","Portrait","Night","50M")
+        val modes = listOf("HD","FHD","UHD")
         modes.forEach { mode ->
             val item=TextView(this).apply {
                 text=mode; textSize=14f; gravity=android.view.Gravity.CENTER
-                setTextColor(if(mode=="Video") white else muted); setPadding(dp(7),dp(8),dp(7),dp(8))
+                setTextColor(if(mode==videoQuality.toString()) white else muted); setPadding(dp(7),dp(8),dp(7),dp(8))
                 setOnClickListener {
-                    if(mode=="Video") { status.text="Video mode selected" }
-                    else { status.text="$mode mode is not available yet; recording remains in Video mode." }
+                    if (recording != null) { status.text="Stop recording before changing resolution."; return@setOnClickListener }
+                    videoQuality = when(mode) { "HD" -> Quality.HD; "FHD" -> Quality.FHD; else -> Quality.UHD }
+                    status.text="Requested resolution: $mode (device-supported quality may vary)."
+                    bindCamera()
                 }
             }
             modeRow.addView(item,LinearLayout.LayoutParams(0,dp(42),1f))
@@ -168,7 +171,13 @@ class MainActivity : AppCompatActivity() {
         val actionRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(0,dp(8),0,dp(8)) }
         val gallery = TextView(this).apply { text="▣"; textSize=28f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
         toggle.text="●"; toggle.textSize=30f; toggle.setTextColor(android.graphics.Color.RED); toggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(white)); toggle.minWidth=dp(78); toggle.minHeight=dp(78)
-        val flip = TextView(this).apply { text="⟳"; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener { status.text="Camera switching is not available yet." } }
+        val flip = TextView(this).apply { text="⟳"; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener {
+            if (recording != null) { status.text="Stop recording before switching cameras."; return@setOnClickListener }
+            cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            torchOn = false
+            torchButton.text = "Torch: Off"
+            bindCamera()
+        } }
         actionRow.addView(gallery,LinearLayout.LayoutParams(0,dp(78),1f)); actionRow.addView(toggle,LinearLayout.LayoutParams(dp(88),dp(78))); actionRow.addView(flip,LinearLayout.LayoutParams(0,dp(78),1f))
         bottom.addView(modeRow); bottom.addView(actionRow); bottom.addView(status); bottom.addView(torchButton); bottom.addView(driveButton)
         val layout = LinearLayout(this).apply {
@@ -256,7 +265,7 @@ class MainActivity : AppCompatActivity() {
             capture=VideoCapture.withOutput(recorder)
             try {
                 provider.unbindAll()
-                camera=provider.bindToLifecycle(this,CameraSelector.DEFAULT_BACK_CAMERA,previewUseCase,capture)
+                camera=provider.bindToLifecycle(this,cameraSelector,previewUseCase,capture)
                 zoomSlider.progress=0
             } catch(e:Exception){ status.text="Camera unavailable: ${e.localizedMessage}" }
         },uiExecutor)
