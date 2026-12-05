@@ -96,18 +96,13 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
         driveButton = Button(this).apply {
-            text = "Connect Google Drive"; minHeight = dp(44); isAllCaps = false
+            text = "☁"; textSize = 20f; minWidth = dp(40); minHeight = dp(40); isAllCaps = false
+            contentDescription = "Connect Google Drive"
             visibility = if (savedAccount() == null) android.view.View.VISIBLE else android.view.View.GONE
+            setTextColor(white); backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             setOnClickListener { connectDrive() }
         }
-        torchButton = Button(this).apply {
-            text = "Torch: Off"; minHeight = dp(42); isAllCaps = false
-            setOnClickListener {
-                val c = camera ?: return@setOnClickListener
-                if (!c.cameraInfo.hasFlashUnit()) { status.text = "This camera has no flash"; return@setOnClickListener }
-                torchOn = !torchOn; c.cameraControl.enableTorch(torchOn); text = if (torchOn) "Torch: On" else "Torch: Off"
-            }
-        }
+        torchButton = Button(this).apply { visibility = android.view.View.GONE }
         zoomSlider = SeekBar(this).apply {
             max = 100; progress = 0
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -141,9 +136,19 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(18),dp(12),dp(18),dp(12)); setBackgroundColor(black)
         }
-        val flash = TextView(this).apply { text = "⚡"; textSize=22f; setTextColor(white); setPadding(dp(8),dp(4),dp(8),dp(4)); setOnClickListener { torchButton.performClick() } }
+        val flash = TextView(this).apply {
+            text = "⚡"; textSize=22f; setTextColor(white); gravity=android.view.Gravity.CENTER
+            setPadding(dp(8),dp(4),dp(8),dp(4)); contentDescription = "Torch off"
+            setOnClickListener {
+                val c = camera ?: return@setOnClickListener
+                if (!c.cameraInfo.hasFlashUnit()) { status.text = "This camera has no flash"; return@setOnClickListener }
+                torchOn = !torchOn; c.cameraControl.enableTorch(torchOn)
+                contentDescription = if (torchOn) "Torch on" else "Torch off"
+                background = if (torchOn) android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(1),white) } else null
+            }
+        }
         val statusTop = TextView(this).apply { text=""; setTextColor(white); textSize=12f; gravity=android.view.Gravity.CENTER; layoutParams=LinearLayout.LayoutParams(0,dp(38),1f) }
-        top.addView(flash); top.addView(statusTop)
+        top.addView(flash); top.addView(statusTop); top.addView(driveButton, LinearLayout.LayoutParams(dp(40),dp(40)))
         gestureLabel = TextView(this).apply { text=""; textSize=18f; setTextColor(white); gravity=android.view.Gravity.CENTER; visibility=android.view.View.GONE }
         val status = this.status
         status.setTextColor(white); status.setBackgroundColor(black); status.gravity=android.view.Gravity.CENTER
@@ -158,17 +163,16 @@ class MainActivity : AppCompatActivity() {
         val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setBackgroundColor(black) }
         val bottom = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(black); setPadding(dp(14),dp(4),dp(14),dp(12)) }
         val actionRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(0,dp(8),0,dp(8)) }
-        val gallery = TextView(this).apply { text="▧"; textSize=28f; setTextColor(white); gravity=android.view.Gravity.CENTER; contentDescription=""; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
-        toggle.text=""; toggle.textSize=30f; toggle.setTextColor(android.graphics.Color.RED); toggle.backgroundTintList=android.content.res.ColorStateList.valueOf(android.graphics.Color.RED); toggle.minWidth=dp(78); toggle.minHeight=dp(78); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) }
+        val gallery = TextView(this).apply { text="🏞️"; textSize=38f; setTextColor(white); gravity=android.view.Gravity.CENTER; contentDescription="Gallery"; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
+        toggle.text=""; toggle.textSize=22f; toggle.setTextColor(android.graphics.Color.RED); toggle.backgroundTintList=android.content.res.ColorStateList.valueOf(android.graphics.Color.RED); toggle.minWidth=dp(78); toggle.minHeight=dp(78); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) }
         val flip = TextView(this).apply { text="⟳"; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener {
             if (recording != null) { status.text="Stop recording before switching cameras."; return@setOnClickListener }
             cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             torchOn = false
-            torchButton.text = "Torch: Off"
             bindCamera()
         } }
         actionRow.addView(gallery,LinearLayout.LayoutParams(0,dp(78),1f)); actionRow.addView(toggle,LinearLayout.LayoutParams(dp(88),dp(78))); actionRow.addView(flip,LinearLayout.LayoutParams(0,dp(78),1f))
-        bottom.addView(actionRow); bottom.addView(status); bottom.addView(torchButton); bottom.addView(driveButton)
+        bottom.addView(actionRow); bottom.addView(status)
         val layout = LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL; setBackgroundColor(black)
             addView(top,LinearLayout.LayoutParams(-1,dp(64)))
@@ -274,7 +278,7 @@ class MainActivity : AppCompatActivity() {
         rotateAfterFinalize=false
         recording=video.output.prepareRecording(this,options).withAudioEnabled().start(uiExecutor){event->
             when(event){
-                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text="●"; toggle.setTextColor(android.graphics.Color.RED); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE); setStroke(dp(5),android.graphics.Color.WHITE) }; handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
+                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text="•"; toggle.textSize=24f; toggle.setTextColor(android.graphics.Color.RED); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE); setStroke(dp(5),android.graphics.Color.WHITE) }; handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
                 is VideoRecordEvent.Finalize->{
                     handler.removeCallbacks(segmentTimer); recording=null
                     val uri=event.outputResults.outputUri
