@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
             text = "☁"; textSize = 20f; minWidth = dp(40); minHeight = dp(40); isAllCaps = false
             contentDescription = "Connect Google Drive"
             visibility = if (savedAccount() == null) android.view.View.VISIBLE else android.view.View.GONE
-            setTextColor(white); backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            setTextColor(android.graphics.Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             setOnClickListener { connectDrive() }
         }
         torchButton = Button(this).apply { visibility = android.view.View.GONE }
