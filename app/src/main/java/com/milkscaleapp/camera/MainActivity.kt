@@ -47,6 +47,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var torchButton: Button
     private lateinit var zoomSlider: SeekBar
     private lateinit var exposureSlider: SeekBar
+    private lateinit var zoomLabel: TextView
+    private lateinit var gestureLabel: TextView
     private var videoQuality: Quality = Quality.FHD
     private var capture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
@@ -59,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var brightnessBeforeGesture = 0.5f
     private var touchStartY = 0f
     private var brightnessGesture = false
+    private val gestureHide = Runnable { gestureLabel.visibility = android.view.View.GONE }
     private val handler = Handler(Looper.getMainLooper())
     private val segmentTimer = Runnable { if (recording != null) { rotateAfterFinalize = true; recording?.stop() } }
     private val uiTicker = object : Runnable {
@@ -140,11 +143,11 @@ class MainActivity : AppCompatActivity() {
         }
         val flash = TextView(this).apply { text = "⚡"; textSize=22f; setTextColor(white); setPadding(dp(8),dp(4),dp(8),dp(4)); setOnClickListener { torchButton.performClick() } }
         val statusTop = TextView(this).apply { text=""; setTextColor(white); textSize=12f; gravity=android.view.Gravity.CENTER; layoutParams=LinearLayout.LayoutParams(0,dp(38),1f) }
-        val hdr = TextView(this).apply { text="HDR"; textSize=16f; setTextColor(white); setPadding(dp(8),dp(4),dp(8),dp(4)) }
-        top.addView(flash); top.addView(statusTop); top.addView(hdr)
+        top.addView(flash); top.addView(statusTop)
+        gestureLabel = TextView(this).apply { text=""; textSize=18f; setTextColor(white); gravity=android.view.Gravity.CENTER; visibility=android.view.View.GONE }
         val status = this.status
         status.setTextColor(white); status.setBackgroundColor(black); status.gravity=android.view.Gravity.CENTER
-        val zoomLabel = TextView(this).apply { text="1x"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
+        zoomLabel = TextView(this).apply { text="1x"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
         val zoomRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12),0,dp(12),0); setBackgroundColor(black) }
         zoomRow.addView(zoomLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
         zoomRow.addView(zoomSlider,LinearLayout.LayoutParams(0,dp(38),1f))
@@ -152,25 +155,11 @@ class MainActivity : AppCompatActivity() {
         val exposureLabel = TextView(this).apply { text="EV"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
         exposureRow.addView(exposureLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
         exposureRow.addView(exposureSlider,LinearLayout.LayoutParams(0,dp(38),1f))
-        val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(dp(4),dp(12),dp(4),dp(8)); setBackgroundColor(black) }
-        val modes = listOf("HD","FHD","UHD")
-        modes.forEach { mode ->
-            val item=TextView(this).apply {
-                text=mode; textSize=14f; gravity=android.view.Gravity.CENTER
-                setTextColor(if(mode==videoQuality.toString()) white else muted); setPadding(dp(7),dp(8),dp(7),dp(8))
-                setOnClickListener {
-                    if (recording != null) { status.text="Stop recording before changing resolution."; return@setOnClickListener }
-                    videoQuality = when(mode) { "HD" -> Quality.HD; "FHD" -> Quality.FHD; else -> Quality.UHD }
-                    status.text="Requested resolution: $mode (device-supported quality may vary)."
-                    bindCamera()
-                }
-            }
-            modeRow.addView(item,LinearLayout.LayoutParams(0,dp(42),1f))
-        }
+        val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setBackgroundColor(black) }
         val bottom = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(black); setPadding(dp(14),dp(4),dp(14),dp(12)) }
         val actionRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(0,dp(8),0,dp(8)) }
-        val gallery = TextView(this).apply { text="▣"; textSize=28f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
-        toggle.text="●"; toggle.textSize=30f; toggle.setTextColor(android.graphics.Color.RED); toggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(white)); toggle.minWidth=dp(78); toggle.minHeight=dp(78)
+        val gallery = TextView(this).apply { text="▧"; textSize=28f; setTextColor(white); gravity=android.view.Gravity.CENTER; contentDescription=""; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
+        toggle.text=""; toggle.textSize=30f; toggle.setTextColor(android.graphics.Color.RED); toggle.backgroundTintList=android.content.res.ColorStateList.valueOf(android.graphics.Color.RED); toggle.minWidth=dp(78); toggle.minHeight=dp(78); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) }
         val flip = TextView(this).apply { text="⟳"; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener {
             if (recording != null) { status.text="Stop recording before switching cameras."; return@setOnClickListener }
             cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
@@ -179,13 +168,14 @@ class MainActivity : AppCompatActivity() {
             bindCamera()
         } }
         actionRow.addView(gallery,LinearLayout.LayoutParams(0,dp(78),1f)); actionRow.addView(toggle,LinearLayout.LayoutParams(dp(88),dp(78))); actionRow.addView(flip,LinearLayout.LayoutParams(0,dp(78),1f))
-        bottom.addView(modeRow); bottom.addView(actionRow); bottom.addView(status); bottom.addView(torchButton); bottom.addView(driveButton)
+        bottom.addView(actionRow); bottom.addView(status); bottom.addView(torchButton); bottom.addView(driveButton)
         val layout = LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL; setBackgroundColor(black)
             addView(top,LinearLayout.LayoutParams(-1,dp(64)))
             addView(preview,LinearLayout.LayoutParams(-1,0,1f))
+            addView(gestureLabel,LinearLayout.LayoutParams(-1,dp(32)))
             addView(zoomRow,LinearLayout.LayoutParams(-1,dp(42)))
-            addView(exposureRow,LinearLayout.LayoutParams(-1,dp(42)))
+            
             addView(bottom,LinearLayout.LayoutParams(-1,-2))
         }
         ViewCompat.setOnApplyWindowInsetsListener(layout) { view, insets ->
@@ -202,6 +192,8 @@ class MainActivity : AppCompatActivity() {
                         val attrs = window.attributes
                         attrs.screenBrightness = (brightnessBeforeGesture + delta / preview.height.toFloat()).coerceIn(0.05f,1f)
                         window.attributes = attrs
+                        gestureLabel.text = "${(attrs.screenBrightness * 100).toInt()}%"; gestureLabel.visibility = android.view.View.VISIBLE
+                        handler.removeCallbacks(gestureHide); handler.postDelayed(gestureHide,700)
                     }
                     true
                 }
@@ -282,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         rotateAfterFinalize=false
         recording=video.output.prepareRecording(this,options).withAudioEnabled().start(uiExecutor){event->
             when(event){
-                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text="Stop recording"; handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
+                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE); setStroke(dp(5),android.graphics.Color.WHITE) }; toggle.addView(android.widget.FrameLayout(this).apply { addView(android.view.View(this@MainActivity).apply { background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED) } },android.widget.FrameLayout.LayoutParams(dp(22),dp(22),android.view.Gravity.CENTER)) }); handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
                 is VideoRecordEvent.Finalize->{
                     handler.removeCallbacks(segmentTimer); recording=null
                     val uri=event.outputResults.outputUri
@@ -291,7 +283,7 @@ class MainActivity : AppCompatActivity() {
                         contentResolver.update(uri,ContentValues().apply{put(MediaStore.Video.Media.IS_PENDING,0)},null,null)
                         copyToAppStorage(uri,name); completedParts++; queueDriveUpload(uri)
                     }
-                    toggle.text="Start recording"
+                    toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) }
                     if(rotateAfterFinalize && !isFinishing && !isDestroyed){ rotateAfterFinalize=false; startSegment() }
                 }
             }
@@ -303,6 +295,6 @@ class MainActivity : AppCompatActivity() {
         catch(e:Exception){ status.text="Phone copy failed: ${e.localizedMessage}" }
     }
 
-    private fun stopRecording(){ handler.removeCallbacks(segmentTimer); rotateAfterFinalize=false; recording?.stop(); toggle.text="Start recording" }
+    private fun stopRecording(){ handler.removeCallbacks(segmentTimer); rotateAfterFinalize=false; recording?.stop(); toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED); setStroke(dp(5),android.graphics.Color.WHITE) } }
     override fun onDestroy(){ handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy() }
 }
