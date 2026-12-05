@@ -114,30 +114,53 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        val zoomLabel = TextView(this).apply { text = "Zoom  •  0 = Normal"; textSize = 12f; setTextColor(android.graphics.Color.DKGRAY) }
-        val title = TextView(this).apply {
-            text = "CAMERA"; textSize = 20f; setTextColor(android.graphics.Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD); gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(18),dp(10),dp(18),dp(10)); setBackgroundColor(android.graphics.Color.rgb(20,42,74))
+        val black = android.graphics.Color.BLACK
+        val white = android.graphics.Color.WHITE
+        val muted = android.graphics.Color.rgb(190,190,190)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(18),dp(12),dp(18),dp(12)); setBackgroundColor(black)
         }
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(10),dp(4),dp(10),dp(8))
-            setBackgroundColor(android.graphics.Color.rgb(245,247,251))
-            addView(status, LinearLayout.LayoutParams(-1,-2))
-            addView(zoomLabel, LinearLayout.LayoutParams(-1,-2))
-            addView(zoomSlider, LinearLayout.LayoutParams(-1,dp(34)))
-            addView(torchButton, LinearLayout.LayoutParams(-1,-2))
-            addView(toggle, LinearLayout.LayoutParams(-1,-2))
-            addView(driveButton, LinearLayout.LayoutParams(-1,-2))
+        val flash = TextView(this).apply { text = "⚡"; textSize=22f; setTextColor(white); setPadding(dp(8),dp(4),dp(8),dp(4)); setOnClickListener { torchButton.performClick() } }
+        val statusTop = TextView(this).apply { text=""; setTextColor(white); textSize=12f; gravity=android.view.Gravity.CENTER; layoutParams=LinearLayout.LayoutParams(0,dp(38),1f) }
+        val hdr = TextView(this).apply { text="HDR"; textSize=16f; setTextColor(white); setPadding(dp(8),dp(4),dp(8),dp(4)) }
+        top.addView(flash); top.addView(statusTop); top.addView(hdr)
+        val status = this.status
+        status.setTextColor(white); status.setBackgroundColor(black); status.gravity=android.view.Gravity.CENTER
+        val zoomLabel = TextView(this).apply { text="1x"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
+        val zoomRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12),0,dp(12),0); setBackgroundColor(black) }
+        zoomRow.addView(zoomLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
+        zoomRow.addView(zoomSlider,LinearLayout.LayoutParams(0,dp(38),1f))
+        val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(dp(4),dp(12),dp(4),dp(8)); setBackgroundColor(black) }
+        val modes = listOf("Time-lapse","Video","Photo","Portrait","Night","50M")
+        modes.forEach { mode ->
+            val item=TextView(this).apply {
+                text=mode; textSize=14f; gravity=android.view.Gravity.CENTER
+                setTextColor(if(mode=="Video") white else muted); setPadding(dp(7),dp(8),dp(7),dp(8))
+                setOnClickListener {
+                    if(mode=="Video") { status.text="Video mode selected" }
+                    else { status.text="$mode mode is not available yet; recording remains in Video mode." }
+                    modesForSelection(modeRow,mode)
+                }
+            }
+            modeRow.addView(item,LinearLayout.LayoutParams(0,dp(42),1f))
         }
+        val bottom = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(black); setPadding(dp(14),dp(4),dp(14),dp(12)) }
+        val actionRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(0,dp(8),0,dp(8)) }
+        val gallery = TextView(this).apply { text="▣"; textSize=28f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener { val i=Intent(Intent.ACTION_VIEW,MediaStore.Video.Media.EXTERNAL_CONTENT_URI); startActivity(i) } }
+        toggle.text="●"; toggle.textSize=30f; toggle.setTextColor(android.graphics.Color.RED); toggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(white)); toggle.minWidth=dp(78); toggle.minHeight=dp(78)
+        val flip = TextView(this).apply { text="⟳"; textSize=30f; setTextColor(white); gravity=android.view.Gravity.CENTER; setOnClickListener { status.text="Camera switching is not available yet." } }
+        actionRow.addView(gallery,LinearLayout.LayoutParams(0,dp(78),1f)); actionRow.addView(toggle,LinearLayout.LayoutParams(dp(88),dp(78))); actionRow.addView(flip,LinearLayout.LayoutParams(0,dp(78),1f))
+        bottom.addView(modeRow); bottom.addView(actionRow); bottom.addView(status); bottom.addView(torchButton); bottom.addView(driveButton)
         val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(android.graphics.Color.BLACK)
-            addView(title, LinearLayout.LayoutParams(-1,-2))
-            addView(preview, LinearLayout.LayoutParams(-1,0,1f))
-            addView(controls, LinearLayout.LayoutParams(-1,-2))
+            orientation=LinearLayout.VERTICAL; setBackgroundColor(black)
+            addView(top,LinearLayout.LayoutParams(-1,dp(64)))
+            addView(preview,LinearLayout.LayoutParams(-1,0,1f))
+            addView(zoomRow,LinearLayout.LayoutParams(-1,dp(42)))
+            addView(bottom,LinearLayout.LayoutParams(-1,-2))
         }
         ViewCompat.setOnApplyWindowInsetsListener(layout) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(bars.left,bars.top,bars.right,bars.bottom); insets
         }
         preview.setOnTouchListener { _, event ->
