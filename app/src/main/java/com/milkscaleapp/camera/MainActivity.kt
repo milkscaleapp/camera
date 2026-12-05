@@ -47,10 +47,11 @@ class MainActivity : AppCompatActivity() {
     private var torch = false
     private var started = 0L
     private var segmentNumber = 0
+    private var continueAfterSegment = false
     private val handler = Handler(Looper.getMainLooper())
     private val scope = Scope("https://www.googleapis.com/auth/drive.file")
     private val executor by lazy { ContextCompat.getMainExecutor(this) }
-    private val autoStop = Runnable { recording?.stop() }
+    private val autoStop = Runnable { continueAfterSegment = true; recording?.stop() }
     private val clock = object : Runnable {
         override fun run() {
             if (recording != null) {
@@ -193,6 +194,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 is VideoRecordEvent.Finalize -> {
                     handler.removeCallbacks(autoStop); handler.removeCallbacks(clock); recording = null
+                    val restart = continueAfterSegment
+                    continueAfterSegment = false
                     if (event.hasError()) status.text = "Could not finish clip. Check phone storage."
                     else {
                         val uri = event.outputResults.outputUri
@@ -202,7 +205,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     record.text = "●"; record.contentDescription = "Start recording"
                     record.background = circle(Color.rgb(220, 35, 48), dp(4))
-                    if (!isFinishing && !isDestroyed && !event.hasError()) startSegment()
+                    if (restart && !isFinishing && !isDestroyed && !event.hasError()) startSegment()
                 }
             }
         }
@@ -213,6 +216,6 @@ class MainActivity : AppCompatActivity() {
             .setInputData(Data.Builder().putString("uri", uri.toString()).putString("account", email).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
-    private fun stopRecording() { handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current clip…" }
+    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current clip…" }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy() }
 }
