@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         rotateAfterFinalize=false
         recording=video.output.prepareRecording(this,options).withAudioEnabled().start(uiExecutor){event->
             when(event){
-                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text=""; toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE); setStroke(dp(5),android.graphics.Color.WHITE) }; toggle.addView(android.widget.FrameLayout(this).apply { addView(android.view.View(this@MainActivity).apply { background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.RED) } },android.widget.FrameLayout.LayoutParams(dp(22),dp(22),android.view.Gravity.CENTER)) }); handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
+                is VideoRecordEvent.Start->{ recordingStartedAt=System.currentTimeMillis(); toggle.text="●"; toggle.setTextColor(android.graphics.Color.RED); toggle.background=android.graphics.drawable.GradientDrawable().apply { shape=android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE); setStroke(dp(5),android.graphics.Color.WHITE) }; handler.removeCallbacks(segmentTimer); handler.postDelayed(segmentTimer,180000L) }
                 is VideoRecordEvent.Finalize->{
                     handler.removeCallbacks(segmentTimer); recording=null
                     val uri=event.outputResults.outputUri
