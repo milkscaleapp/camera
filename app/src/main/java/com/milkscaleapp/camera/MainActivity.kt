@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
@@ -45,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var driveButton: Button
     private lateinit var torchButton: Button
     private lateinit var zoomSlider: SeekBar
+    private lateinit var exposureSlider: SeekBar
+    private var videoQuality: Quality = Quality.FHD
     private var capture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var camera: Camera? = null
@@ -114,6 +117,19 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
+        exposureSlider = SeekBar(this).apply {
+            max = 100; progress = 50
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val c = camera ?: return
+                    val range = c.cameraInfo.exposureState.exposureCompensationRange
+                    val value = range.lower + (range.upper - range.lower) * progress / 100
+                    c.cameraControl.setExposureCompensationIndex(value)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
         val black = android.graphics.Color.BLACK
         val white = android.graphics.Color.WHITE
         val muted = android.graphics.Color.rgb(190,190,190)
@@ -131,6 +147,10 @@ class MainActivity : AppCompatActivity() {
         val zoomRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12),0,dp(12),0); setBackgroundColor(black) }
         zoomRow.addView(zoomLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
         zoomRow.addView(zoomSlider,LinearLayout.LayoutParams(0,dp(38),1f))
+        val exposureRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12),0,dp(12),0); setBackgroundColor(black) }
+        val exposureLabel = TextView(this).apply { text="EV"; textSize=14f; setTextColor(white); gravity=android.view.Gravity.CENTER; setPadding(dp(12),dp(6),dp(12),dp(6)) }
+        exposureRow.addView(exposureLabel,LinearLayout.LayoutParams(dp(52),dp(38)))
+        exposureRow.addView(exposureSlider,LinearLayout.LayoutParams(0,dp(38),1f))
         val modeRow = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(dp(4),dp(12),dp(4),dp(8)); setBackgroundColor(black) }
         val modes = listOf("Time-lapse","Video","Photo","Portrait","Night","50M")
         modes.forEach { mode ->
@@ -156,6 +176,7 @@ class MainActivity : AppCompatActivity() {
             addView(top,LinearLayout.LayoutParams(-1,dp(64)))
             addView(preview,LinearLayout.LayoutParams(-1,0,1f))
             addView(zoomRow,LinearLayout.LayoutParams(-1,dp(42)))
+            addView(exposureRow,LinearLayout.LayoutParams(-1,dp(42)))
             addView(bottom,LinearLayout.LayoutParams(-1,-2))
         }
         ViewCompat.setOnApplyWindowInsetsListener(layout) { view, insets ->
@@ -175,7 +196,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     true
                 }
-                MotionEvent.ACTION_UP -> true
+                MotionEvent.ACTION_UP -> {
+                    if (!brightnessGesture) {
+                        val point = preview.meteringPointFactory.createPoint(event.x, event.y)
+                        val action = FocusMeteringAction.Builder(point).setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build()
+                        camera?.cameraControl?.startFocusAndMetering(action)
+                    }
+                    true
+                }
                 else -> true
             }
         }
@@ -224,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         future.addListener({
             val provider=future.get()
             val previewUseCase=androidx.camera.core.Preview.Builder().build().also{it.setSurfaceProvider(preview.surfaceProvider)}
-            val recorder=Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
+            val recorder=Recorder.Builder().setQualitySelector(QualitySelector.from(videoQuality, FallbackStrategy.lowerQualityOrHigherThan(videoQuality))).build()
             capture=VideoCapture.withOutput(recorder)
             try {
                 provider.unbindAll()
