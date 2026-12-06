@@ -42,6 +42,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var record: TextView
     private lateinit var drive: TextView
     private lateinit var flash: TextView
+    private lateinit var galleryButton: TextView
+    private lateinit var switchButton: TextView
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
@@ -100,7 +102,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(status)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        controls.addView(label("▧", 28f).apply {
+        galleryButton = label("▧", 28f).apply {
             gravity = Gravity.CENTER
             contentDescription = "Open gallery"
             isClickable = true
@@ -109,7 +111,8 @@ class MainActivity : AppCompatActivity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*") }) }
                 catch (_: Exception) { Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show() }
             }
-        }, LinearLayout.LayoutParams(0, dp(74), 1f))
+        }
+        controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(74), 1f))
         record = TextView(this).apply {
             text = ""; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = circle(Color.rgb(220, 35, 48), dp(4))
@@ -117,7 +120,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
         controls.addView(record, LinearLayout.LayoutParams(dp(78), dp(78)))
-        controls.addView(label("⇄", 28f).apply {
+        switchButton = label("⇄", 28f).apply {
             gravity = Gravity.CENTER
             contentDescription = "Switch front/back camera"
             isClickable = true
@@ -126,7 +129,8 @@ class MainActivity : AppCompatActivity() {
                 if (recording != null) Toast.makeText(this@MainActivity, "Stop recording before switching", Toast.LENGTH_SHORT).show()
                 else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
             }
-        }, LinearLayout.LayoutParams(0, dp(74), 1f))
+        }
+        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(74), 1f))
         root.addView(controls)
         val zoomRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         zoomRow.addView(label("⌕", 18f), LinearLayout.LayoutParams(dp(32), dp(36)))
@@ -163,6 +167,39 @@ class MainActivity : AppCompatActivity() {
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissions.launch(required)
         updateDriveLabel()
+        fetchOnlineUiConfig()
+    }
+
+
+    // Fetch UI-only settings from the Test branch. Native camera behavior remains local.
+    private fun fetchOnlineUiConfig() {
+        Thread {
+            try {
+                val url = java.net.URL("https://raw.githubusercontent.com/milkscaleapp/camera/Test/config/ui.json")
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                val json = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val config = org.json.JSONObject(json)
+                runOnUiThread {
+                    galleryButton.text = config.optString("galleryIcon", galleryButton.text.toString())
+                    switchButton.text = config.optString("cameraSwitchIcon", switchButton.text.toString())
+                    galleryButton.textSize = config.optDouble("galleryIconSize", galleryButton.textSize.toDouble()).toFloat()
+                    switchButton.textSize = config.optDouble("cameraSwitchIconSize", switchButton.textSize.toDouble()).toFloat()
+                    val iconColor = config.optString("iconColor", "")
+                    if (iconColor.isNotBlank()) {
+                        try {
+                            val parsed = Color.parseColor(iconColor)
+                            galleryButton.setTextColor(parsed)
+                            switchButton.setTextColor(parsed)
+                        } catch (_: IllegalArgumentException) { }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep built-in UI if offline or config is unavailable.
+            }
+        }.start()
     }
 
     private fun label(text: String, size: Float) = TextView(this).apply {
