@@ -91,7 +91,9 @@ class MainActivity : AppCompatActivity() {
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
         preview.clipToOutline = true
-        preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() }\n        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(6)) }\n        root.addView(preview, previewParams)
+        preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() } 
+        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(6)) } 
+        root.addView(preview, previewParams)
         status = label("Connect Google Drive to enable recording", 13f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(12))
