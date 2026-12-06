@@ -100,9 +100,15 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(status)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        controls.addView(action("▣") {
-            try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*") }) }
-            catch (_: Exception) { Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show() }
+        controls.addView(label("▧", 28f).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Open gallery"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*") }) }
+                catch (_: Exception) { Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show() }
+            }
         }, LinearLayout.LayoutParams(0, dp(74), 1f))
         record = TextView(this).apply {
             text = "●"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -111,9 +117,15 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
         controls.addView(record, LinearLayout.LayoutParams(dp(78), dp(78)))
-        controls.addView(action("⟳") {
-            if (recording != null) Toast.makeText(this@MainActivity, "Stop recording before switching", Toast.LENGTH_SHORT).show()
-            else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
+        controls.addView(label("⇄", 28f).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Switch front/back camera"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (recording != null) Toast.makeText(this@MainActivity, "Stop recording before switching", Toast.LENGTH_SHORT).show()
+                else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
+            }
         }, LinearLayout.LayoutParams(0, dp(74), 1f))
         root.addView(controls)
         val zoomRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
