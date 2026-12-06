@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             }
         }, LinearLayout.LayoutParams(0, dp(74), 1f))
         record = TextView(this).apply {
-            text = "●"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = ""; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = circle(Color.rgb(220, 35, 48), dp(4))
             contentDescription = "Start recording"
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
@@ -252,7 +252,7 @@ class MainActivity : AppCompatActivity() {
                         enqueueUpload(uri, account.email!!)
                         status.text = "Clip saved • Drive backup queued"
                     }
-                    record.text = "●"; record.contentDescription = "Start recording"
+                    record.text = ""; record.contentDescription = "Start recording"
                     record.background = circle(Color.rgb(220, 35, 48), dp(4))
                     if (restart && !isFinishing && !isDestroyed && !event.hasError()) startSegment()
                 }
