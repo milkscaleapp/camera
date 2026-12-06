@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.core.view.WindowCompat
@@ -101,7 +102,30 @@ class MainActivity : AppCompatActivity() {
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
         preview.clipToOutline = true
-        preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() } 
+        preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() }
+        // Vertical swipe on the preview adjusts camera exposure (brightness).
+        var swipeStartY = 0f
+        preview.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> { swipeStartY = event.y; true }
+                MotionEvent.ACTION_UP -> {
+                    val delta = swipeStartY - event.y
+                    if (kotlin.math.abs(delta) > dp(24)) {
+                        val c = camera
+                        if (c != null) {
+                            val range = c.cameraInfo.exposureState.exposureCompensationRange
+                            val current = c.cameraInfo.exposureState.exposureCompensationIndex
+                            val step = if (delta > 0) 1 else -1
+                            val next = (current + step).coerceIn(range.lower, range.upper)
+                            c.cameraControl.setExposureCompensationIndex(next)
+                            status.text = "Exposure $next"
+                        }
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
         val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(6)) } 
         root.addView(preview, previewParams)
         status = label("Connect Google Drive to enable recording", 13f).apply {
