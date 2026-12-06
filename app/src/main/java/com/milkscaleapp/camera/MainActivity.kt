@@ -294,7 +294,7 @@ class MainActivity : AppCompatActivity() {
         future.addListener({
             val provider = future.get()
             val previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
-            val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD))).build()
+            val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.higherQualityOrLowerThan(Quality.FHD))).build()
             video = VideoCapture.withOutput(recorder)
             try { provider.unbindAll(); camera = provider.bindToLifecycle(this, selector, previewUseCase, video); torch = false }
             catch (_: Exception) { status.text = "Camera could not start. Check permissions." }
