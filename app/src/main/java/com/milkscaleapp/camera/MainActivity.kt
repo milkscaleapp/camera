@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (recording != null) {
                 val sec = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
-                status.text = "RECORDING  •  " + "%02d:%02d".format(sec / 60, sec % 60) + "  •  3-minute clips"
+                status.text = "● REC  %02d:%02d".format(sec / 60, sec % 60) + "  •  3-minute clips"
                 handler.postDelayed(this, 1000)
             }
         }
@@ -70,16 +70,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(12), dp(8), dp(12), dp(10))
+            setPadding(dp(16), dp(0), dp(16), dp(12))
         }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val brand = label("CAMERA", 20f)
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(28), 0, dp(8)) }
+        val brand = label("CAMERA", 18f)
         drive = action("☁") { connectDrive() }.apply { contentDescription = "Connect Google Drive" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(drive, LinearLayout.LayoutParams(dp(48), dp(42)))
@@ -90,7 +90,7 @@ class MainActivity : AppCompatActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
-        root.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        preview.clipToOutline = true\n        preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() }\n        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(6)) }\n        root.addView(preview, previewParams)
         status = label("Connect Google Drive to enable recording", 13f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(12))
@@ -107,14 +107,14 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Start recording"
             setOnClickListener { if (recording == null) startSegment() else stopRecording() }
         }
-        controls.addView(record, LinearLayout.LayoutParams(dp(82), dp(74)))
+        controls.addView(record, LinearLayout.LayoutParams(dp(78), dp(78)))
         controls.addView(action("⟳") {
             if (recording != null) Toast.makeText(this@MainActivity, "Stop recording before switching", Toast.LENGTH_SHORT).show()
             else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
         }, LinearLayout.LayoutParams(0, dp(74), 1f))
         root.addView(controls)
         val zoomRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        zoomRow.addView(label("＋", 18f), LinearLayout.LayoutParams(dp(28), dp(36)))
+        zoomRow.addView(label("⌕", 18f), LinearLayout.LayoutParams(dp(32), dp(36)))
         val zoom = SeekBar(this).apply { max = 100 }
         zoomRow.addView(zoom, LinearLayout.LayoutParams(0, dp(36), 1f))
         root.addView(zoomRow, LinearLayout.LayoutParams(-1, dp(38)))
@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
         val exposureRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val exposureLabel = label("☼ 50%", 13f)
+        val exposureLabel = label("Exposure 50%", 12f)
         exposureRow.addView(exposureLabel, LinearLayout.LayoutParams(dp(58), dp(36)))
         val exposure = SeekBar(this).apply { max = 100; progress = 50 }
         exposureRow.addView(exposure, LinearLayout.LayoutParams(0, dp(36), 1f))
@@ -138,7 +138,7 @@ class MainActivity : AppCompatActivity() {
                 val range = c.cameraInfo.exposureState.exposureCompensationRange
                 val index = range.lower + ((range.upper - range.lower) * progress / 100f).toInt()
                 c.cameraControl.setExposureCompensationIndex(index)
-                exposureLabel.text = "☼ ${progress}%"
+                exposureLabel.text = "Exposure ${progress}%"
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
