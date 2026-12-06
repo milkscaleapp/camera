@@ -116,8 +116,20 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*") }) }
-                catch (_: Exception) { Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show() }
+                try {
+                    val pickMedia = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                    startActivity(Intent.createChooser(pickMedia, "Choose photo or video"))
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI))
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
         controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(74), 1f))
