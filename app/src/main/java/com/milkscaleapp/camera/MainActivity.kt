@@ -15,6 +15,8 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -79,6 +81,12 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
             setPadding(dp(16), dp(0), dp(16), dp(12))
+        }
+        // Keep controls clear of Android's system bars on edge-to-edge screens.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(dp(16), bars.top, dp(16), bars.bottom + dp(12))
+            insets
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(28), 0, dp(8)) }
         val brand = label("CAMERA", 18f)
