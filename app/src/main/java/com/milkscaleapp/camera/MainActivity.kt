@@ -211,6 +211,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        // A View must be detached from any previous parent before it is added.
+        // This also protects Activity recreation from a duplicate-parent crash.
+        (galleryButton.parent as? android.view.ViewGroup)?.removeView(galleryButton)
+        (record.parent as? android.view.ViewGroup)?.removeView(record)
+        (switchButton.parent as? android.view.ViewGroup)?.removeView(switchButton)
         controls.addView(galleryButton, LinearLayout.LayoutParams(dp(64), dp(64)))
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
         controls.addView(switchButton, LinearLayout.LayoutParams(dp(64), dp(64)))
