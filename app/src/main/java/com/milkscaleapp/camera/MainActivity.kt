@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var started = 0L
     private var segmentNumber = 0
     private var continueAfterSegment = false
+    private var switchPending = false
     private val handler = Handler(Looper.getMainLooper())
     private val scope = Scope("https://www.googleapis.com/auth/drive.file")
     private val executor by lazy { ContextCompat.getMainExecutor(this) }
@@ -198,10 +199,21 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                if (recording != null) Toast.makeText(this@MainActivity, "Stop recording before switching", Toast.LENGTH_SHORT).show()
-                else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
+                selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                if (recording != null) {
+                    switchPending = true
+                    continueAfterSegment = true
+                    handler.removeCallbacks(autoStop)
+                    recording?.stop()
+                    status.text = "Switching camera…"
+                } else {
+                    bindCamera()
+                }
             }
         }
+        controls.addView(galleryButton, LinearLayout.LayoutParams(dp(64), dp(64)))
+        controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
+        controls.addView(switchButton, LinearLayout.LayoutParams(dp(64), dp(64)))
         root.addView(controls)
         setContentView(root)
         val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
@@ -352,8 +364,14 @@ class MainActivity : AppCompatActivity() {
                     if (restart && !isFinishing && !isDestroyed && !event.hasError()) {
                         record.text = "■"
                         record.background = circle(Color.rgb(175, 20, 30), dp(3))
-                        startSegment()
+                        if (switchPending) {
+                            switchPending = false
+                            bindCamera()
+                        } else {
+                            startSegment()
+                        }
                     } else {
+                        switchPending = false
                         record.text = "▶"
                         record.contentDescription = "Start recording"
                         record.background = circle(Color.rgb(25, 145, 75), dp(3))
