@@ -339,6 +339,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSegment() {
+        if (segmentNumber > 0 && sessionClips.isEmpty()) segmentNumber = 0
         val account = GoogleSignIn.getLastSignedInAccount(this)
         if (account?.email == null || !GoogleSignIn.hasPermissions(account, scope)) {
             status.text = "Connect Google Drive before recording."; return
@@ -355,7 +356,7 @@ class MainActivity : AppCompatActivity() {
                     record.visibility = android.view.View.VISIBLE
                     record.text = "■"
                     record.contentDescription = "Stop recording"
-                    status.text = "● REC • Saving privately to Google Drive"
+                    status.text = "● REC • $segmentNumber/$segmentNumber • Saving privately to Google Drive"
                     record.background = circle(Color.rgb(175, 20, 30), dp(4))
                     handler.removeCallbacks(autoStop); handler.postDelayed(autoStop, 180000L); handler.post(clock)
                 }
