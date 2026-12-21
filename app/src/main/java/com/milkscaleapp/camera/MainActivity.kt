@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private var segmentNumber = 0
     private var continueAfterSegment = false
     private var switchPending = false
+    private var appLeaving = false
     private val handler = Handler(Looper.getMainLooper())
     private val scope = Scope("https://www.googleapis.com/auth/drive.file")
     private val executor by lazy { ContextCompat.getMainExecutor(this) }
@@ -356,6 +357,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSegment() {
+        appLeaving = false
         val account = GoogleSignIn.getLastSignedInAccount(this)
         if (account?.email == null || !GoogleSignIn.hasPermissions(account, scope)) {
             status.text = "Connect Google Drive before recording."; return
@@ -405,7 +407,7 @@ class MainActivity : AppCompatActivity() {
                             " • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
                     }
                     record.visibility = android.view.View.VISIBLE
-                    if (restart && !isFinishing && !isDestroyed && !event.hasError()) {
+                    if (restart && !appLeaving && !isFinishing && !isDestroyed && !event.hasError()) {
                         record.text = "■"
                         record.background = circle(Color.rgb(175, 20, 30), dp(3))
                         if (switchPending) {
@@ -513,6 +515,7 @@ class MainActivity : AppCompatActivity() {
     // Finalize the current short clip when the user leaves the app or presses Back.
     // WorkManager keeps the upload queued after this Activity is gone.
     override fun onStop() {
+        appLeaving = true
         if (recording != null) {
             continueAfterSegment = false
             switchPending = false
