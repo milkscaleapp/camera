@@ -56,7 +56,6 @@ class MainActivity : AppCompatActivity() {
     private var torch = false
     private var started = 0L
     private var segmentNumber = 0
-    private val sessionClips = mutableListOf<File>()
     private var continueAfterSegment = false
     private var switchPending = false
     private val handler = Handler(Looper.getMainLooper())
@@ -67,7 +66,10 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (recording != null) {
                 val sec = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
-                status.text = "● REC  %02d:%02d".format(sec / 60, sec % 60) + "  •  $segmentNumber/$segmentNumber"
+                val prefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
+                val created = prefs.getInt("created", 0)
+                val uploaded = prefs.getInt("uploaded", 0)
+                status.text = "● REC  %02d:%02d".format(sec / 60, sec % 60) + "  •  $uploaded/$created"
                 handler.postDelayed(this, 1000)
             }
         }
@@ -339,13 +341,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSegment() {
-        if (segmentNumber > 0 && sessionClips.isEmpty()) segmentNumber = 0
         val account = GoogleSignIn.getLastSignedInAccount(this)
         if (account?.email == null || !GoogleSignIn.hasPermissions(account, scope)) {
             status.text = "Connect Google Drive before recording."; return
         }
         val capture = video ?: run { status.text = "Camera is starting…"; return }
-        val name = "Camera_" + System.currentTimeMillis() + "_" + (++segmentNumber) + ".mp4"
+        segmentNumber++
+        val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
+        countPrefs.edit().putInt("created", countPrefs.getInt("created", 0) + 1).apply()
+        val name = "Camera_" + System.currentTimeMillis() + "_" + segmentNumber + ".mp4"
         // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
         val clipFile = File(cacheDir, name)
         val output = FileOutputOptions.Builder(clipFile).build()
@@ -356,7 +360,8 @@ class MainActivity : AppCompatActivity() {
                     record.visibility = android.view.View.VISIBLE
                     record.text = "■"
                     record.contentDescription = "Stop recording"
-                    status.text = "● REC • $segmentNumber/$segmentNumber • Saving privately to Google Drive"
+                    val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
+                    status.text = "● REC • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " • Uploading parts to Drive"
                     record.background = circle(Color.rgb(175, 20, 30), dp(4))
                     handler.removeCallbacks(autoStop); handler.postDelayed(autoStop, 180000L); handler.post(clock)
                 }
@@ -368,8 +373,9 @@ class MainActivity : AppCompatActivity() {
                         clipFile.delete()
                         status.text = "Could not finish clip. Please check camera permissions and storage."
                     } else {
-                        sessionClips.add(clipFile)
-                        status.text = "Recording segment saved • $segmentNumber/$segmentNumber"
+                        enqueueUpload(clipFile.absolutePath, account.email!!)
+                        val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
+                        status.text = "Part $segmentNumber saved • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
                     }
                     record.visibility = android.view.View.VISIBLE
                     if (restart && !isFinishing && !isDestroyed && !event.hasError()) {
@@ -383,8 +389,6 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         switchPending = false
-                        if (!event.hasError()) finishRecordingSession(account.email!!)
-                        else { sessionClips.forEach { it.delete() }; sessionClips.clear() }
                         record.text = "▶"
                         record.contentDescription = "Start recording"
                         record.background = circle(Color.rgb(25, 145, 75), dp(3))
@@ -393,35 +397,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    private fun finishRecordingSession(email: String) {
-        val clips = sessionClips.toList()
-        sessionClips.clear()
-        if (clips.isEmpty()) return
-        status.text = "Joining $segmentNumber video parts..."
-        Thread {
-            try {
-                val finalFile = if (clips.size == 1) clips.first() else {
-                    val output = File(cacheDir, "Camera_${System.currentTimeMillis()}_final.mp4")
-                    VideoMerger.merge(clips, output)
-                    clips.forEach { it.delete() }
-                    output
-                }
-                runOnUiThread {
-                    enqueueUpload(finalFile.absolutePath, email)
-                    status.text = "One complete video • Uploading to Google Drive"
-                }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "Video join failed. Original clips kept in app cache." }
-            }
-        }.start()
-    }
-
     private fun enqueueUpload(filePath: String, email: String) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
-    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing video $segmentNumber/$segmentNumber…" }
+    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current part…" }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy() }
 }
