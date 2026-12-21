@@ -17,6 +17,8 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             val ok = DriveUploader.upload(applicationContext, clip, account)
             if (ok) {
                 clip.delete()
+                val prefs = applicationContext.getSharedPreferences("upload_counts", Context.MODE_PRIVATE)
+                prefs.edit().putInt("uploaded", prefs.getInt("uploaded", 0) + 1).apply()
                 Result.success()
             } else Result.retry()
         } catch (e: IOException) { Result.retry() }
