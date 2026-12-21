@@ -328,7 +328,11 @@ class MainActivity : AppCompatActivity() {
         future.addListener({
             val provider = future.get()
             val previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
-            val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.higherQualityOrLowerThan(Quality.FHD))).build()
+            val recorder = Recorder.Builder()
+                // 720p with a controlled bitrate keeps 3-minute clips near the 10–20 MB target.
+                .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
+                .setTargetVideoEncodingBitRate(750_000)
+                .build()
             video = VideoCapture.withOutput(recorder)
             try {
                 provider.unbindAll()
