@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.MediaStore
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -55,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private var selector = CameraSelector.DEFAULT_BACK_CAMERA
     private var torch = false
     private var started = 0L
+    private var accumulatedDurationMs = 0L
     private var segmentNumber = 0
     private var continueAfterSegment = false
     private var switchPending = false
@@ -65,7 +69,7 @@ class MainActivity : AppCompatActivity() {
     private val clock = object : Runnable {
         override fun run() {
             if (recording != null) {
-                val sec = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
+                val sec = ((accumulatedDurationMs + System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
                 val prefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
                 val created = prefs.getInt("created", 0)
                 val uploaded = prefs.getInt("uploaded", 0)
@@ -366,16 +370,20 @@ class MainActivity : AppCompatActivity() {
                     handler.removeCallbacks(autoStop); handler.postDelayed(autoStop, 180000L); handler.post(clock)
                 }
                 is VideoRecordEvent.Finalize -> {
-                    handler.removeCallbacks(autoStop); handler.removeCallbacks(clock); recording = null
+                    handler.removeCallbacks(autoStop); handler.removeCallbacks(clock)
+                    accumulatedDurationMs += (System.currentTimeMillis() - started).coerceAtLeast(0L)
+                    recording = null
                     val restart = continueAfterSegment
                     continueAfterSegment = false
                     if (event.hasError()) {
                         clipFile.delete()
                         status.text = "Could not finish clip. Please check camera permissions and storage."
                     } else {
+                        val localSaved = saveToDocuments(clipFile)
                         enqueueUpload(clipFile.absolutePath, account.email!!)
                         val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                        status.text = "Part $segmentNumber saved • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
+                        status.text = "Part $segmentNumber • " + (if (localSaved) "Saved in Documents/Camera" else "Local copy failed") +
+                            " • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
                     }
                     record.visibility = android.view.View.VISIBLE
                     if (restart && !isFinishing && !isDestroyed && !event.hasError()) {
@@ -389,6 +397,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         switchPending = false
+                        accumulatedDurationMs = 0L
                         record.text = "▶"
                         record.contentDescription = "Start recording"
                         record.background = circle(Color.rgb(25, 145, 75), dp(3))
@@ -397,6 +406,41 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+    private fun saveToDocuments(source: File): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/Camera")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    put(MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                }
+                val uri = contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
+                    ?: return false
+                try {
+                    contentResolver.openOutputStream(uri, "w")?.use { output ->
+                        source.inputStream().use { input -> input.copyTo(output) }
+                    } ?: throw java.io.IOException("Could not open Documents output")
+                    val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    contentResolver.update(uri, ready, null, null)
+                    true
+                } catch (e: Exception) {
+                    contentResolver.delete(uri, null, null)
+                    throw e
+                }
+            } else {
+                val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Camera")
+                if (!folder.exists() && !folder.mkdirs()) return false
+                source.copyTo(File(folder, source.name), overwrite = true)
+                true
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("CameraApp", "Could not save clip to Documents", e)
+            false
+        }
+    }
+
     private fun enqueueUpload(filePath: String, email: String) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
