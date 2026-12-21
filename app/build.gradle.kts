@@ -9,8 +9,8 @@ android {
         applicationId = "com.milkscaleapp.camera"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.19"
+        versionCode = 20
+        versionName = "1.20"
     }
     signingConfigs {
         create("release") {
