@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var torch = false
     private var started = 0L
     private var segmentNumber = 0
+    private val sessionClips = mutableListOf<File>()
     private var continueAfterSegment = false
     private var switchPending = false
     private val handler = Handler(Looper.getMainLooper())
@@ -66,7 +67,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (recording != null) {
                 val sec = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
-                status.text = "● REC  %02d:%02d".format(sec / 60, sec % 60) + "  •  3-minute clips"
+                status.text = "● REC  %02d:%02d".format(sec / 60, sec % 60) + "  •  $segmentNumber/$segmentNumber"
                 handler.postDelayed(this, 1000)
             }
         }
@@ -145,6 +146,7 @@ class MainActivity : AppCompatActivity() {
                             val change = (travel * span * 2f).toInt()
                             val next = (exposureStartIndex + change).coerceIn(range.lower, range.upper)
                             c.cameraControl.setExposureCompensationIndex(next)
+                            updateZoomLabel()
                         }
                     }
                 }
@@ -262,7 +264,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateZoomLabel() {
         val ratio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
-        zoomLabel.text = "%.1fx".format(ratio)
+        val state = camera?.cameraInfo?.exposureState
+        val index = state?.exposureCompensationIndex ?: 0
+        val ev = if (state != null) index * state.exposureCompensationStep.toFloat() else 0f
+        zoomLabel.text = String.format(java.util.Locale.US, "%.1fx  •  EV %.1f", ratio, ev)
     }
 
     private fun label(text: String, size: Float) = TextView(this).apply {
@@ -362,8 +367,8 @@ class MainActivity : AppCompatActivity() {
                         clipFile.delete()
                         status.text = "Could not finish clip. Please check camera permissions and storage."
                     } else {
-                        enqueueUpload(clipFile.absolutePath, account.email!!)
-                        status.text = "Clip finished • Uploading to Google Drive"
+                        sessionClips.add(clipFile)
+                        status.text = "Recording segment saved • $segmentNumber/$segmentNumber"
                     }
                     record.visibility = android.view.View.VISIBLE
                     if (restart && !isFinishing && !isDestroyed && !event.hasError()) {
@@ -377,6 +382,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         switchPending = false
+                        if (!event.hasError()) finishRecordingSession(account.email!!)
+                        else { sessionClips.forEach { it.delete() }; sessionClips.clear() }
                         record.text = "▶"
                         record.contentDescription = "Start recording"
                         record.background = circle(Color.rgb(25, 145, 75), dp(3))
@@ -385,6 +392,29 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+    private fun finishRecordingSession(email: String) {
+        val clips = sessionClips.toList()
+        sessionClips.clear()
+        if (clips.isEmpty()) return
+        status.text = "Joining $segmentNumber video parts..."
+        Thread {
+            try {
+                val finalFile = if (clips.size == 1) clips.first() else {
+                    val output = File(cacheDir, "Camera_${System.currentTimeMillis()}_final.mp4")
+                    VideoMerger.merge(clips, output)
+                    clips.forEach { it.delete() }
+                    output
+                }
+                runOnUiThread {
+                    enqueueUpload(finalFile.absolutePath, email)
+                    status.text = "One complete video • Uploading to Google Drive"
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Video join failed. Original clips kept in app cache." }
+            }
+        }.start()
+    }
+
     private fun enqueueUpload(filePath: String, email: String) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
