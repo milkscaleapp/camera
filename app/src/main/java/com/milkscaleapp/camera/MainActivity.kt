@@ -33,6 +33,7 @@ import androidx.camera.video.*
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -380,9 +381,14 @@ class MainActivity : AppCompatActivity() {
                         status.text = "Could not finish clip. Please check camera permissions and storage."
                     } else {
                         val localSaved = saveToDocuments(clipFile)
-                        enqueueUpload(clipFile.absolutePath, account.email!!)
+                        val uploadCopy = persistForUpload(clipFile)
+                        if (uploadCopy != null) {
+                            enqueueUpload(uploadCopy.absolutePath, account.email!!)
+                            clipFile.delete()
+                        }
                         val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                        status.text = "Part $segmentNumber • " + (if (localSaved) "Saved in Documents/Camera" else "Local copy failed") +
+                        status.text = "Part $segmentNumber • " + (if (localSaved) "Documents/Camera saved" else "Documents save failed") +
+                            " • " + (if (uploadCopy != null) "Drive upload queued" else "Upload queue failed") +
                             " • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
                     }
                     record.visibility = android.view.View.VISIBLE
@@ -441,9 +447,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun persistForUpload(source: File): File? {
+        return try {
+            val folder = File(filesDir, "pending_uploads")
+            if (!folder.exists() && !folder.mkdirs()) return null
+            val destination = File(folder, source.name)
+            source.copyTo(destination, overwrite = true)
+            destination
+        } catch (e: Exception) {
+            android.util.Log.e("CameraApp", "Could not persist clip for Drive upload", e)
+            null
+        }
+    }
+
     private fun enqueueUpload(filePath: String, email: String) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, java.util.concurrent.TimeUnit.SECONDS)
             .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
