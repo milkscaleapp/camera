@@ -56,6 +56,39 @@ object DriveUploader {
         }
     }
 
+    fun listUploadedFiles(context: Context, accountName: String): List<String> {
+        val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
+        val folderId = findOrCreateFolder(token)
+        val result = mutableListOf<String>()
+        var pageToken: String? = null
+        do {
+            val query = "'$folderId' in parents and trashed=false and mimeType='video/mp4'"
+            val url = StringBuilder("https://www.googleapis.com/drive/v3/files?q=")
+                .append(URLEncoder.encode(query, "UTF-8"))
+                .append("&fields=nextPageToken,files(id,name)&pageSize=100&orderBy=name")
+            if (pageToken != null) url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
+            val conn = URL(url.toString()).openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 20000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                val code = conn.responseCode
+                val body = responseBody(conn)
+                if (code !in 200..299) throw IOException("Drive list HTTP $code: $body")
+                val json = JSONObject(body)
+                val files = json.optJSONArray("files") ?: JSONArray()
+                for (i in 0 until files.length()) {
+                    val name = files.getJSONObject(i).optString("name")
+                    if (name.isNotBlank()) result.add(name)
+                }
+                pageToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
+            } finally {
+                conn.disconnect()
+            }
+        } while (pageToken != null)
+        return result
+    }
+
     private fun findOrCreateFolder(token: String): String {
         val query = "name='$FOLDER_NAME' and mimeType='$MIME_FOLDER' and trashed=false"
         val get = URL("https://www.googleapis.com/drive/v3/files?q=" + URLEncoder.encode(query, "UTF-8") + "&fields=files(id,name)&pageSize=100").openConnection() as HttpURLConnection
