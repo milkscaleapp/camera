@@ -1,7 +1,6 @@
 package com.milkscaleapp.camera
 
 import android.Manifest
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -10,7 +9,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.LinearLayout
@@ -94,8 +92,6 @@ class MainActivity : AppCompatActivity() {
         drive = action("☁") { connectDrive() }.apply { contentDescription = "Connect Google Drive" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(drive, LinearLayout.LayoutParams(dp(48), dp(42)))
-        flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Flash" }
-        top.addView(flash, LinearLayout.LayoutParams(dp(48), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -156,14 +152,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(74), 1f))
         record = TextView(this).apply {
-            text = ""; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = circle(Color.rgb(220, 35, 48), dp(4))
-            contentDescription = "Start recording"
-            setOnClickListener { if (recording == null) startSegment() else stopRecording() }
+            text = "■ STOP"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = circle(Color.rgb(175, 20, 30), dp(4))
+            contentDescription = "Stop recording"
+            setOnClickListener { stopRecording() }
+            visibility = android.view.View.GONE
         }
-        controls.addView(record, LinearLayout.LayoutParams(dp(78), dp(78)))
+        controls.addView(record, LinearLayout.LayoutParams(dp(112), dp(64)))
         switchButton = label("⇄", 28f).apply {
             gravity = Gravity.CENTER
             contentDescription = "Switch front/back camera"
@@ -174,13 +170,11 @@ class MainActivity : AppCompatActivity() {
                 else { selector = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; bindCamera() }
             }
         }
-        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(74), 1f))
         root.addView(controls)
         val zoomRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         zoomRow.addView(label("⌕", 18f), LinearLayout.LayoutParams(dp(32), dp(36)))
         val zoom = SeekBar(this).apply { max = 100 }
         zoomRow.addView(zoom, LinearLayout.LayoutParams(0, dp(36), 1f))
-        root.addView(zoomRow, LinearLayout.LayoutParams(-1, dp(38)))
         zoom.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val state = camera?.cameraInfo?.zoomState?.value ?: return
@@ -194,7 +188,6 @@ class MainActivity : AppCompatActivity() {
         exposureRow.addView(exposureLabel, LinearLayout.LayoutParams(dp(58), dp(36)))
         val exposure = SeekBar(this).apply { max = 100; progress = 50 }
         exposureRow.addView(exposure, LinearLayout.LayoutParams(0, dp(36), 1f))
-        root.addView(exposureRow, LinearLayout.LayoutParams(-1, dp(38)))
         exposure.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val c = camera ?: return
@@ -279,6 +272,7 @@ class MainActivity : AppCompatActivity() {
                 getSharedPreferences("drive", MODE_PRIVATE).edit().putString("account", account.email).apply()
                 updateDriveLabel()
                 Toast.makeText(this, "Google Drive connected", Toast.LENGTH_SHORT).show()
+                if (video != null && recording == null) startSegment()
             }
         } catch (_: Exception) { status.text = "Google Drive connection cancelled or failed." }
     }
@@ -286,7 +280,8 @@ class MainActivity : AppCompatActivity() {
         val account = GoogleSignIn.getLastSignedInAccount(this)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.text = if (connected) "☁✓" else "☁"
-        if (recording == null) status.text = if (connected) "Ready • phone save + automatic Drive backup" else "Connect Google Drive to enable recording"
+        drive.visibility = if (connected) android.view.View.GONE else android.view.View.VISIBLE
+        if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
     }
 
     private fun bindCamera() {
@@ -296,8 +291,17 @@ class MainActivity : AppCompatActivity() {
             val previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.higherQualityOrLowerThan(Quality.FHD))).build()
             video = VideoCapture.withOutput(recorder)
-            try { provider.unbindAll(); camera = provider.bindToLifecycle(this, selector, previewUseCase, video); torch = false }
-            catch (_: Exception) { status.text = "Camera could not start. Check permissions." }
+            try {
+                provider.unbindAll()
+                camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
+                torch = false
+                val account = GoogleSignIn.getLastSignedInAccount(this)
+                if (account?.email != null && GoogleSignIn.hasPermissions(account, scope) && recording == null) {
+                    startSegment()
+                } else {
+                    status.text = "Connect Google Drive to start recording automatically"
+                }
+            } catch (_: Exception) { status.text = "Camera could not start. Check permissions." }
         }, executor)
     }
 
@@ -308,17 +312,17 @@ class MainActivity : AppCompatActivity() {
         }
         val capture = video ?: run { status.text = "Camera is starting…"; return }
         val name = "Camera_" + System.currentTimeMillis() + "_" + (++segmentNumber) + ".mp4"
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, name)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Camera app videos")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val output = MediaStoreOutputOptions.Builder(contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(values).build()
+        // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
+        val clipFile = File(cacheDir, name)
+        val output = FileOutputOptions.Builder(clipFile).build()
         recording = capture.output.prepareRecording(this, output).withAudioEnabled().start(executor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> {
-                    started = System.currentTimeMillis(); record.text = "■"; record.contentDescription = "Stop recording"
+                    started = System.currentTimeMillis()
+                    record.visibility = android.view.View.VISIBLE
+                    record.text = "■ STOP"
+                    record.contentDescription = "Stop recording"
+                    status.text = "● REC • Saving privately to Google Drive"
                     record.background = circle(Color.rgb(175, 20, 30), dp(4))
                     handler.removeCallbacks(autoStop); handler.postDelayed(autoStop, 180000L); handler.post(clock)
                 }
@@ -326,24 +330,23 @@ class MainActivity : AppCompatActivity() {
                     handler.removeCallbacks(autoStop); handler.removeCallbacks(clock); recording = null
                     val restart = continueAfterSegment
                     continueAfterSegment = false
-                    if (event.hasError()) status.text = "Could not finish clip. Check phone storage."
-                    else {
-                        val uri = event.outputResults.outputUri
-                        contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-                        enqueueUpload(uri, account.email!!)
-                        status.text = "Clip saved • Drive backup queued"
+                    if (event.hasError()) {
+                        clipFile.delete()
+                        status.text = "Could not finish clip. Please check camera permissions and storage."
+                    } else {
+                        enqueueUpload(clipFile.absolutePath, account.email!!)
+                        status.text = "Clip finished • Uploading to Google Drive"
                     }
-                    record.text = ""; record.contentDescription = "Start recording"
-                    record.background = circle(Color.rgb(220, 35, 48), dp(4))
+                    record.visibility = android.view.View.GONE
                     if (restart && !isFinishing && !isDestroyed && !event.hasError()) startSegment()
                 }
             }
         }
     }
-    private fun enqueueUpload(uri: Uri, email: String) {
+    private fun enqueueUpload(filePath: String, email: String) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInputData(Data.Builder().putString("uri", uri.toString()).putString("account", email).build()).build()
+            .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
     private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current clip…" }
