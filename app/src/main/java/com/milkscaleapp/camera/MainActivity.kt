@@ -25,6 +25,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
+import android.accounts.Account
+import com.google.android.gms.auth.GoogleAuthUtil
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -102,7 +105,10 @@ class MainActivity : AppCompatActivity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
         val brand = label("CAMERA", 18f)
-        drive = action("☁✓") { connectDrive() }.apply { contentDescription = "Google Drive connected" }
+        drive = action("☁✓") {
+            val signed = GoogleSignIn.getLastSignedInAccount(this)
+            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showDriveFiles() else connectDrive()
+        }.apply { contentDescription = "Google Drive files / connect" }
         flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Toggle torch" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(flash, LinearLayout.LayoutParams(dp(48), dp(42)))
@@ -358,7 +364,10 @@ class MainActivity : AppCompatActivity() {
         segmentNumber++
         val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
         countPrefs.edit().putInt("created", countPrefs.getInt("created", 0) + 1).apply()
-        val name = "Camera_" + System.currentTimeMillis() + "_" + segmentNumber + ".mp4"
+        val sequence = countPrefs.getInt("file_sequence", 0) + 1
+        countPrefs.edit().putInt("file_sequence", sequence).apply()
+        segmentNumber = sequence
+        val name = "Camera(" + sequence + ").mp4"
         // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
         val clipFile = File(cacheDir, name)
         val output = FileOutputOptions.Builder(clipFile).build()
@@ -471,6 +480,55 @@ class MainActivity : AppCompatActivity() {
             .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
+    private fun showDriveFiles() {
+        val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
+        status.text = "Checking Drive folder…"
+        Thread {
+            try {
+                val names = DriveUploader.listUploadedFiles(this, account)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val message = if (names.isEmpty()) "Abhi folder mein koi video nahi mili." else names.joinToString("\n")
+                    AlertDialog.Builder(this)
+                        .setTitle("Drive videos (" + names.size + ")")
+                        .setMessage(message)
+                        .setPositiveButton("OK", null)
+                        .show()
+                    status.text = "Drive folder checked • " + names.size + " videos"
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("CameraApp", "Drive list failed", e)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        status.text = "Drive list nahi mil saki: " + (e.message ?: "Try again")
+                        Toast.makeText(this, "Drive folder check failed. Internet/permission check karein.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
     private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current part…" }
-    override fun onDestroy() { handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy() }
+
+    // Finalize the current short clip when the user leaves the app or presses Back.
+    // WorkManager keeps the upload queued after this Activity is gone.
+    override fun onStop() {
+        if (recording != null) {
+            continueAfterSegment = false
+            switchPending = false
+            handler.removeCallbacks(autoStop)
+            handler.removeCallbacks(clock)
+            recording?.stop()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        if (recording != null) {
+            continueAfterSegment = false
+            recording?.stop()
+        }
+        super.onDestroy()
+    }
 }
