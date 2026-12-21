@@ -83,26 +83,28 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(16), dp(0), dp(16), dp(12))
+            setPadding(0, dp(0), 0, dp(12))
         }
         // Keep controls clear of Android's system bars on edge-to-edge screens.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(dp(16), bars.top, dp(16), bars.bottom + dp(12))
+            view.setPadding(0, bars.top, 0, bars.bottom + dp(12))
             insets
         }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(28), 0, dp(8)) }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
         val brand = label("CAMERA", 18f)
-        drive = action("☁") { connectDrive() }.apply { contentDescription = "Connect Google Drive" }
+        drive = action("☁✓") { connectDrive() }.apply { contentDescription = "Google Drive connected" }
+        flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Toggle torch" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(flash, LinearLayout.LayoutParams(dp(48), dp(42)))
         top.addView(drive, LinearLayout.LayoutParams(dp(48), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
-        preview.clipToOutline = true
-        preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() }
+        preview.clipToOutline = false
+        preview.background = null
         // Pinch with two fingers to zoom; drag vertically with one finger to adjust exposure.
         zoomLabel = label("1.0x", 13f).apply {
             gravity = Gravity.CENTER
@@ -181,13 +183,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         record = TextView(this).apply {
-            text = "■ STOP"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = circle(Color.rgb(175, 20, 30), dp(4))
+            text = "■"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = circle(Color.rgb(175, 20, 30), dp(3))
             contentDescription = "Stop recording"
-            setOnClickListener { stopRecording() }
-            visibility = android.view.View.GONE
+            setOnClickListener {
+                if (recording != null) stopRecording() else startSegment()
+            }
+            visibility = android.view.View.VISIBLE
         }
-        controls.addView(record, LinearLayout.LayoutParams(dp(112), dp(64)))
+        controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
         switchButton = label("⇄", 28f).apply {
             gravity = Gravity.CENTER
             contentDescription = "Switch front/back camera"
@@ -285,7 +289,8 @@ class MainActivity : AppCompatActivity() {
         val account = GoogleSignIn.getLastSignedInAccount(this)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.text = if (connected) "☁✓" else "☁"
-        drive.visibility = if (connected) android.view.View.GONE else android.view.View.VISIBLE
+        drive.visibility = android.view.View.VISIBLE
+        drive.text = if (connected) "☁✓" else "☁"
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
     }
 
@@ -326,7 +331,7 @@ class MainActivity : AppCompatActivity() {
                 is VideoRecordEvent.Start -> {
                     started = System.currentTimeMillis()
                     record.visibility = android.view.View.VISIBLE
-                    record.text = "■ STOP"
+                    record.text = "■"
                     record.contentDescription = "Stop recording"
                     status.text = "● REC • Saving privately to Google Drive"
                     record.background = circle(Color.rgb(175, 20, 30), dp(4))
@@ -343,8 +348,16 @@ class MainActivity : AppCompatActivity() {
                         enqueueUpload(clipFile.absolutePath, account.email!!)
                         status.text = "Clip finished • Uploading to Google Drive"
                     }
-                    record.visibility = android.view.View.GONE
-                    if (restart && !isFinishing && !isDestroyed && !event.hasError()) startSegment()
+                    record.visibility = android.view.View.VISIBLE
+                    if (restart && !isFinishing && !isDestroyed && !event.hasError()) {
+                        record.text = "■"
+                        record.background = circle(Color.rgb(175, 20, 30), dp(3))
+                        startSegment()
+                    } else {
+                        record.text = "▶"
+                        record.contentDescription = "Start recording"
+                        record.background = circle(Color.rgb(25, 145, 75), dp(3))
+                    }
                 }
             }
         }
