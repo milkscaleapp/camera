@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.core.view.WindowCompat
@@ -45,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var record: TextView
     private lateinit var drive: TextView
     private lateinit var flash: TextView
+    private lateinit var zoomLabel: TextView
     private lateinit var galleryButton: TextView
     private lateinit var switchButton: TextView
     private var camera: Camera? = null
@@ -101,31 +103,55 @@ class MainActivity : AppCompatActivity() {
         }
         preview.clipToOutline = true
         preview.background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(16).toFloat() }
-        // Vertical swipe on the preview adjusts camera exposure (brightness).
-        var swipeStartY = 0f
-        preview.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> { swipeStartY = event.y; true }
-                MotionEvent.ACTION_UP -> {
-                    val delta = swipeStartY - event.y
-                    if (kotlin.math.abs(delta) > dp(24)) {
+        // Pinch with two fingers to zoom; drag vertically with one finger to adjust exposure.
+        zoomLabel = label("1.0x", 13f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(2))
+            contentDescription = "Current camera zoom"
+        }
+        var exposureStartY = 0f
+        var exposureStartIndex = 0
+        var singleFingerGesture = false
+        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                val c = camera ?: return false
+                val current = c.cameraInfo.zoomState.value?.zoomRatio ?: 1f
+                val limits = c.cameraInfo.zoomState.value ?: return false
+                c.cameraControl.setZoomRatio((current * detector.scaleFactor).coerceIn(limits.minZoomRatio, limits.maxZoomRatio))
+                updateZoomLabel()
+                return true
+            }
+        })
+        preview.setOnTouchListener { view, event ->
+            scaleDetector.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    singleFingerGesture = true
+                    exposureStartY = event.y
+                    exposureStartIndex = camera?.cameraInfo?.exposureState?.exposureCompensationIndex ?: 0
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> singleFingerGesture = false
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.pointerCount > 1) singleFingerGesture = false
+                    if (singleFingerGesture && !scaleDetector.isInProgress) {
                         val c = camera
                         if (c != null) {
                             val range = c.cameraInfo.exposureState.exposureCompensationRange
-                            val current = c.cameraInfo.exposureState.exposureCompensationIndex
-                            val step = if (delta > 0) 1 else -1
-                            val next = (current + step).coerceIn(range.lower, range.upper)
+                            val span = (range.upper - range.lower).coerceAtLeast(1)
+                            val travel = (exposureStartY - event.y) / view.height.coerceAtLeast(1)
+                            val change = (travel * span * 2f).toInt()
+                            val next = (exposureStartIndex + change).coerceIn(range.lower, range.upper)
                             c.cameraControl.setExposureCompensationIndex(next)
-                            status.text = "Exposure $next"
                         }
                     }
-                    true
                 }
-                else -> true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> singleFingerGesture = false
             }
+            true
         }
-        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(6)) } 
+        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(2)) }
         root.addView(preview, previewParams)
+        root.addView(zoomLabel, LinearLayout.LayoutParams(-1, dp(24)))
         status = label("Connect Google Drive to enable recording", 13f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(12))
@@ -173,34 +199,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         root.addView(controls)
-        val zoomRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        zoomRow.addView(label("⌕", 18f), LinearLayout.LayoutParams(dp(32), dp(36)))
-        val zoom = SeekBar(this).apply { max = 100 }
-        zoomRow.addView(zoom, LinearLayout.LayoutParams(0, dp(36), 1f))
-        zoom.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val state = camera?.cameraInfo?.zoomState?.value ?: return
-                camera?.cameraControl?.setZoomRatio(state.minZoomRatio + (state.maxZoomRatio - state.minZoomRatio) * progress / 100f)
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-        val exposureRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val exposureLabel = label("Exposure 50%", 12f)
-        exposureRow.addView(exposureLabel, LinearLayout.LayoutParams(dp(58), dp(36)))
-        val exposure = SeekBar(this).apply { max = 100; progress = 50 }
-        exposureRow.addView(exposure, LinearLayout.LayoutParams(0, dp(36), 1f))
-        exposure.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val c = camera ?: return
-                val range = c.cameraInfo.exposureState.exposureCompensationRange
-                val index = range.lower + ((range.upper - range.lower) * progress / 100f).toInt()
-                c.cameraControl.setExposureCompensationIndex(index)
-                exposureLabel.text = "Exposure ${progress}%"
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
         setContentView(root)
         val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
@@ -239,6 +237,11 @@ class MainActivity : AppCompatActivity() {
                 // Keep built-in UI if offline or config is unavailable.
             }
         }.start()
+    }
+
+    private fun updateZoomLabel() {
+        val ratio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+        zoomLabel.text = "%.1fx".format(ratio)
     }
 
     private fun label(text: String, size: Float) = TextView(this).apply {
@@ -297,6 +300,7 @@ class MainActivity : AppCompatActivity() {
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
                 torch = false
+                updateZoomLabel()
                 val account = GoogleSignIn.getLastSignedInAccount(this)
                 if (account?.email != null && GoogleSignIn.hasPermissions(account, scope) && recording == null) {
                     startSegment()
