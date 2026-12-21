@@ -421,6 +421,6 @@ class MainActivity : AppCompatActivity() {
             .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build()).build()
         WorkManager.getInstance(this).enqueue(request)
     }
-    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current clip…" }
+    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing video $segmentNumber/$segmentNumber…" }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); recording?.stop(); super.onDestroy() }
 }
