@@ -106,10 +106,10 @@ class MainActivity : AppCompatActivity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
         val brand = label("CAMERA", 18f)
-        drive = action("☁✓") {
+        drive = action("☁↑") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
-            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showDriveFiles() else connectDrive()
-        }.apply { contentDescription = "Google Drive files / connect" }
+            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue() else connectDrive()
+        }.apply { contentDescription = "Upload queue / connect Google Drive" }
         flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Toggle torch" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(flash, LinearLayout.LayoutParams(dp(48), dp(42)))
@@ -336,9 +336,10 @@ class MainActivity : AppCompatActivity() {
             val provider = future.get()
             val previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder()
-                // 720p with a controlled bitrate keeps 3-minute clips near the 10–20 MB target.
-                .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
-                .setTargetVideoEncodingBitRate(750_000)
+                // SD (480p) and a low target bitrate reduce file size substantially.
+                // Actual size varies by device encoder, scene complexity, and audio.
+                .setQualitySelector(QualitySelector.from(Quality.SD))
+                .setTargetVideoEncodingBitRate(450_000)
                 .build()
             video = VideoCapture.withOutput(recorder)
             try {
@@ -479,9 +480,83 @@ class MainActivity : AppCompatActivity() {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, java.util.concurrent.TimeUnit.SECONDS)
-            .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build()).build()
+            .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build())
+            .addTag("drive_upload")
+            .build()
         WorkManager.getInstance(this).enqueue(request)
     }
+    private fun showUploadQueue() {
+        val scroll = android.widget.ScrollView(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        scroll.addView(list)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Video upload queue")
+            .setView(scroll)
+            .setNeutralButton("Drive videos", null)
+            .setPositiveButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { showDriveFiles() }
+        }
+        dialog.show()
+        uploadQueueContainer = list
+        uploadQueueDialog = dialog
+        WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
+            if (uploadQueueDialogIsShowing()) renderUploadQueue(infos)
+        }
+        renderUploadQueue(WorkManager.getInstance(this).getWorkInfosByTag("drive_upload").get())
+    }
+
+    private var uploadQueueDialog: AlertDialog? = null
+    private var uploadQueueContainer: LinearLayout? = null
+
+    private fun uploadQueueDialogIsShowing(): Boolean = uploadQueueDialog?.isShowing == true
+
+    private fun renderUploadQueue(infos: List<androidx.work.WorkInfo>) {
+        val list = uploadQueueContainer ?: return
+        list.removeAllViews()
+        if (infos.isEmpty()) {
+            list.addView(label("अभी कोई वीडियो कतार में नहीं है।", 14f).apply {
+                setTextColor(Color.DKGRAY); setPadding(0, dp(12), 0, dp(12))
+            })
+            return
+        }
+        infos.forEach { info ->
+            val path = info.inputData.getString("filePath").orEmpty()
+            val name = File(path).name.ifBlank { "Video file" }
+            val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
+            val stateText = when (info.state) {
+                androidx.work.WorkInfo.State.ENQUEUED -> "कतार में • इंटरनेट/अपलोड स्लॉट का इंतजार"
+                androidx.work.WorkInfo.State.RUNNING -> "अपलोड हो रही है • $percent%"
+                androidx.work.WorkInfo.State.SUCCEEDED -> "अपलोड पूरी • 100%"
+                androidx.work.WorkInfo.State.FAILED -> "अपलोड विफल"
+                androidx.work.WorkInfo.State.BLOCKED -> "रुकी हुई"
+                androidx.work.WorkInfo.State.CANCELLED -> "रद्द"
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            row.addView(label(name, 14f).apply { setTextColor(Color.BLACK) })
+            row.addView(label(stateText, 12f).apply {
+                setTextColor(if (info.state == androidx.work.WorkInfo.State.FAILED) Color.RED else Color.DKGRAY)
+                setPadding(0, dp(3), 0, dp(4))
+            })
+            if (info.state == androidx.work.WorkInfo.State.RUNNING || info.state == androidx.work.WorkInfo.State.SUCCEEDED) {
+                row.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = if (info.state == androidx.work.WorkInfo.State.SUCCEEDED) 100 else percent
+                }, LinearLayout.LayoutParams(-1, dp(6)))
+            }
+            list.addView(row)
+            list.addView(android.view.View(this).apply { setBackgroundColor(Color.LTGRAY) },
+                LinearLayout.LayoutParams(-1, dp(1)))
+        }
+    }
+
     private fun showDriveFiles() {
         val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
         status.text = "Checking Drive folder…"
