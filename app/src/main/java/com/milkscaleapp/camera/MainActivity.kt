@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
         val brand = label("CAMERA", 18f)
         drive = action("☁") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
-            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showDriveFiles() else connectDrive()
+            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue(true) else connectDrive()
         }.apply { contentDescription = "Connect Google Drive / view Drive videos" }
         queueButton = action("☷") { showUploadQueue() }.apply {
             contentDescription = "Show video upload queue"
@@ -502,123 +502,127 @@ class MainActivity : AppCompatActivity() {
             .build()
         WorkManager.getInstance(this).enqueue(request)
     }
-    private fun showUploadQueue() {
+    private fun showUploadQueue(showDrive: Boolean = false) {
         val scroll = android.widget.ScrollView(this)
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-        }
-        scroll.addView(list)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Video upload queue")
-            .setView(scroll)
-            .setNeutralButton("Drive videos", null)
-            .setPositiveButton("Close", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { showDriveFiles() }
-        }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
+        val queueTab = action("Upload queue", {})
+        val driveTab = action("Drive videos", {})
+        tabs.addView(queueTab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(4), 0) })
+        tabs.addView(driveTab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(2), 0) })
+        content.addView(tabs)
+        content.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(210, 213, 218)) }, LinearLayout.LayoutParams(-1, dp(1)))
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
+        scroll.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
+        val dialog = AlertDialog.Builder(this).setTitle("Videos").setView(content).setPositiveButton("Close", null).create()
         dialog.show()
-        uploadQueueContainer = list
         uploadQueueDialog = dialog
-        WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
-            if (uploadQueueDialogIsShowing()) renderUploadQueue(infos)
+        uploadQueueContainer = scroll.getChildAt(0) as LinearLayout
+        queueTab.setOnClickListener { uploadQueueShowDrive = false; styleVideoTab(queueTab, driveTab); renderUploadQueue(latestUploadInfos) }
+        driveTab.setOnClickListener { uploadQueueShowDrive = true; styleVideoTab(driveTab, queueTab); loadDriveVideos() }
+        uploadQueueShowDrive = showDrive
+        if (showDrive) { styleVideoTab(driveTab, queueTab); loadDriveVideos() }
+        else {
+            styleVideoTab(queueTab, driveTab)
+            WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
+                latestUploadInfos = infos
+                if (uploadQueueDialogIsShowing() && !uploadQueueShowDrive) renderUploadQueue(infos)
+            }
+            renderUploadQueue(latestUploadInfos)
         }
-        // LiveData supplies the current queue asynchronously; do not block the UI thread.
-        renderUploadQueue(emptyList())
     }
 
     private var uploadQueueDialog: AlertDialog? = null
     private var uploadQueueContainer: LinearLayout? = null
-
+    private var uploadQueueShowDrive = false
+    private var latestUploadInfos: List<androidx.work.WorkInfo> = emptyList()
     private fun uploadQueueDialogIsShowing(): Boolean = uploadQueueDialog?.isShowing == true
+
+    private fun styleVideoTab(selected: TextView, other: TextView) {
+        selected.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(225, 229, 235)); setStroke(dp(1), Color.rgb(150, 157, 167)) }
+        selected.setTextColor(Color.BLACK)
+        other.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(245, 246, 248)); setStroke(dp(1), Color.rgb(205, 209, 216)) }
+        other.setTextColor(Color.DKGRAY)
+    }
+
+    private fun videoMeta(file: File?): String {
+        if (file == null) return "तारीख/समय उपलब्ध नहीं • आकार उपलब्ध नहीं"
+        val date = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(file.lastModified()))
+        return "$date   •   ${android.text.format.Formatter.formatShortFileSize(this, file.length())}"
+    }
+
+    private fun addVideoCard(list: LinearLayout, name: String, meta: String, state: String, progress: Int? = null, warning: Boolean = false) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(245, 246, 248)); setStroke(dp(1), Color.rgb(190, 195, 203)) }
+        }
+        card.addView(label(name, 13f).apply { setTextColor(Color.rgb(28, 31, 36)); maxLines = 2 })
+        card.addView(label(meta, 10.5f).apply { setTextColor(Color.rgb(105, 111, 120)); setPadding(0, dp(2), 0, dp(3)) })
+        card.addView(label(state, 11f).apply { setTextColor(if (warning) Color.rgb(180, 55, 45) else Color.rgb(75, 82, 92)) })
+        if (progress != null) card.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; this.progress = progress.coerceIn(0, 100) }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(5) })
+        list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+    }
 
     private fun renderUploadQueue(infos: List<androidx.work.WorkInfo>) {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
-        val pendingFolder = File(filesDir, "pending_uploads")
-        val pendingFiles = pendingFolder.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
-        val knownNames = infos.mapNotNull { info ->
-            info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:")
-        }.toSet()
-        if (infos.isEmpty() && pendingFiles.isEmpty()) {
-            list.addView(label("अभी कोई वीडियो कतार में नहीं है।", 14f).apply {
-                setTextColor(Color.DKGRAY); setPadding(0, dp(12), 0, dp(12))
-            })
+        val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+        val visibleInfos = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
+        val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
+        if (visibleInfos.isEmpty() && pendingFiles.isEmpty()) {
+            list.addView(label("अभी कोई वीडियो अपलोड कतार में नहीं है।", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(14), dp(4), dp(14)) })
             return
         }
-        infos.forEach { info ->
-            val name = info.tags.firstOrNull { it.startsWith("upload_file:") }
-                ?.removePrefix("upload_file:") ?: "Video file"
+        visibleInfos.forEach { info ->
+            val name = info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") ?: "Video file"
+            val file = pendingFiles.firstOrNull { it.name == name }
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
             val stateText = when (info.state) {
-                androidx.work.WorkInfo.State.ENQUEUED -> "कतार में • इंटरनेट/अपलोड स्लॉट का इंतजार"
-                androidx.work.WorkInfo.State.RUNNING -> "अपलोड हो रही है • $percent%"
-                androidx.work.WorkInfo.State.SUCCEEDED -> "अपलोड पूरी • 100%"
-                androidx.work.WorkInfo.State.FAILED -> "अपलोड विफल"
-                androidx.work.WorkInfo.State.BLOCKED -> "रुकी हुई"
-                androidx.work.WorkInfo.State.CANCELLED -> "रद्द"
+                androidx.work.WorkInfo.State.ENQUEUED -> "कतार में • अपलोड शुरू होने का इंतजार"
+                androidx.work.WorkInfo.State.RUNNING -> "Uploading • $percent%"
+                androidx.work.WorkInfo.State.FAILED -> "अपलोड विफल • फिर से प्रयास होगा"
+                androidx.work.WorkInfo.State.BLOCKED -> "कतार में रुकी हुई"
+                else -> "अपलोड की प्रतीक्षा"
             }
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(10), 0, dp(10))
-            }
-            row.addView(label(name, 14f).apply { setTextColor(Color.BLACK) })
-            row.addView(label(stateText, 12f).apply {
-                setTextColor(if (info.state == androidx.work.WorkInfo.State.FAILED) Color.RED else Color.DKGRAY)
-                setPadding(0, dp(3), 0, dp(4))
-            })
-            if (info.state == androidx.work.WorkInfo.State.RUNNING || info.state == androidx.work.WorkInfo.State.SUCCEEDED) {
-                row.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100
-                    progress = if (info.state == androidx.work.WorkInfo.State.SUCCEEDED) 100 else percent
-                }, LinearLayout.LayoutParams(-1, dp(6)))
-            }
-            list.addView(row)
-            list.addView(android.view.View(this).apply { setBackgroundColor(Color.LTGRAY) },
-                LinearLayout.LayoutParams(-1, dp(1)))
+            addVideoCard(list, name, videoMeta(file), stateText, if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else null, info.state == androidx.work.WorkInfo.State.FAILED)
         }
-        // Also show persisted clips in case WorkManager has not indexed them yet.
-        pendingFiles.filter { it.name !in knownNames }.forEach { file ->
-            list.addView(label(file.name, 14f).apply { setTextColor(Color.BLACK) })
-            list.addView(label("कतार में • इंटरनेट/अपलोड शुरू होने का इंतजार", 12f).apply {
-                setTextColor(Color.DKGRAY); setPadding(0, dp(3), 0, dp(8))
-            })
-            list.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100; progress = 0
-            }, LinearLayout.LayoutParams(-1, dp(6)))
-            list.addView(android.view.View(this).apply { setBackgroundColor(Color.LTGRAY) },
-                LinearLayout.LayoutParams(-1, dp(1)))
-        }
+        pendingFiles.filter { it.name !in knownNames }.forEach { file -> addVideoCard(list, file.name, videoMeta(file), "कतार में • इंटरनेट/अपलोड शुरू होने का इंतजार", 0) }
     }
 
-    private fun showDriveFiles() {
+    private fun loadDriveVideos() {
+        val list = uploadQueueContainer ?: return
+        list.removeAllViews()
+        list.addView(label("Google Drive से वीडियो लोड हो रही हैं…", 12f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
         val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
-        status.text = "Checking Drive folder…"
         Thread {
             try {
-                val names = DriveUploader.listUploadedFiles(this, account)
+                val files = DriveUploader.listUploadedFiles(this, account)
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val message = if (names.isEmpty()) "Abhi folder mein koi video nahi mili." else names.joinToString("\n")
-                    AlertDialog.Builder(this)
-                        .setTitle("Drive videos (" + names.size + ")")
-                        .setMessage(message)
-                        .setPositiveButton("OK", null)
-                        .show()
-                    status.text = "Drive folder checked • " + names.size + " videos"
+                    if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return@runOnUiThread
+                    list.removeAllViews()
+                    if (files.isEmpty()) list.addView(label("Drive folder में अभी कोई वीडियो नहीं मिली।", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+                    else files.forEach { file ->
+                        val date = file.modifiedTime?.let {
+                            try { java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date.from(java.time.Instant.parse(it))) }
+                            catch (_: Exception) { "तारीख उपलब्ध नहीं" }
+                        } ?: "तारीख उपलब्ध नहीं"
+                        val size = file.size?.toLongOrNull()?.let { android.text.format.Formatter.formatShortFileSize(this, it) } ?: "आकार उपलब्ध नहीं"
+                        addVideoCard(list, file.name, "$date   •   $size", "✓ Drive में सुरक्षित")
+                    }
                 }
-            } catch (e: Exception) {
-                android.util.Log.e("CameraApp", "Drive list failed", e)
+            } catch (_: Exception) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        status.text = "Drive list nahi mil saki: " + (e.message ?: "Try again")
-                        Toast.makeText(this, "Drive folder check failed. Internet/permission check karein.", Toast.LENGTH_LONG).show()
+                    if (uploadQueueDialogIsShowing() && uploadQueueShowDrive) {
+                        list.removeAllViews()
+                        list.addView(label("Drive videos नहीं मिल सकीं। Internet/permission जाँचें।", 12f).apply { setTextColor(Color.rgb(170, 55, 45)); setPadding(dp(4), dp(12), dp(4), dp(12)) })
                     }
                 }
             }
         }.start()
     }
+
+    private fun showDriveFiles() = showUploadQueue(true)
 
     private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current part…" }
 
