@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var record: TextView
     private lateinit var drive: TextView
+    private lateinit var queueButton: TextView
     private lateinit var flash: TextView
     private lateinit var zoomLabel: TextView
     private lateinit var galleryButton: TextView
@@ -70,7 +71,13 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val scope = Scope("https://www.googleapis.com/auth/drive.file")
     private val executor by lazy { ContextCompat.getMainExecutor(this) }
-    private val autoStop = Runnable { continueAfterSegment = true; recording?.stop() }
+    // Rotate each 3-minute part automatically; the recording session continues.
+    private val autoStop = Runnable {
+        if (recording != null) {
+            continueAfterSegment = true
+            recording?.stop()
+        }
+    }
     private val clock = object : Runnable {
         override fun run() {
             if (recording != null) {
@@ -106,14 +113,18 @@ class MainActivity : AppCompatActivity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
         val brand = label("CAMERA", 18f)
-        drive = action("☁↑") {
+        drive = action("☁") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
-            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue() else connectDrive()
-        }.apply { contentDescription = "Upload queue / connect Google Drive" }
+            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showDriveFiles() else connectDrive()
+        }.apply { contentDescription = "Connect Google Drive / view Drive videos" }
+        queueButton = action("☷") { showUploadQueue() }.apply {
+            contentDescription = "Show video upload queue"
+        }
         flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Toggle torch" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(flash, LinearLayout.LayoutParams(dp(48), dp(42)))
-        top.addView(drive, LinearLayout.LayoutParams(dp(48), dp(42)))
+        top.addView(flash, LinearLayout.LayoutParams(dp(44), dp(42)))
+        top.addView(queueButton, LinearLayout.LayoutParams(dp(44), dp(42)))
+        top.addView(drive, LinearLayout.LayoutParams(dp(44), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -408,15 +419,20 @@ class MainActivity : AppCompatActivity() {
                             " • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
                     }
                     record.visibility = android.view.View.VISIBLE
-                    if (restart && !appLeaving && !isFinishing && !isDestroyed && !event.hasError()) {
+                    if (restart && !appLeaving && !isFinishing && !isDestroyed) {
+                        // Start the next part after CameraX has fully released the previous encoder.
                         record.text = "■"
                         record.background = circle(Color.rgb(175, 20, 30), dp(3))
-                        if (switchPending) {
-                            switchPending = false
-                            bindCamera()
-                        } else {
-                            startSegment()
-                        }
+                        handler.postDelayed({
+                            if (!appLeaving && !isFinishing && !isDestroyed && recording == null) {
+                                if (switchPending) {
+                                    switchPending = false
+                                    bindCamera()
+                                } else {
+                                    startSegment()
+                                }
+                            }
+                        }, 350L)
                     } else {
                         switchPending = false
                         accumulatedDurationMs = 0L
@@ -508,7 +524,8 @@ class MainActivity : AppCompatActivity() {
         WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
             if (uploadQueueDialogIsShowing()) renderUploadQueue(infos)
         }
-        renderUploadQueue(WorkManager.getInstance(this).getWorkInfosByTag("drive_upload").get())
+        // LiveData supplies the current queue asynchronously; do not block the UI thread.
+        renderUploadQueue(emptyList())
     }
 
     private var uploadQueueDialog: AlertDialog? = null
@@ -519,7 +536,12 @@ class MainActivity : AppCompatActivity() {
     private fun renderUploadQueue(infos: List<androidx.work.WorkInfo>) {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
-        if (infos.isEmpty()) {
+        val pendingFolder = File(filesDir, "pending_uploads")
+        val pendingFiles = pendingFolder.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+        val knownNames = infos.mapNotNull { info ->
+            info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:")
+        }.toSet()
+        if (infos.isEmpty() && pendingFiles.isEmpty()) {
             list.addView(label("अभी कोई वीडियो कतार में नहीं है।", 14f).apply {
                 setTextColor(Color.DKGRAY); setPadding(0, dp(12), 0, dp(12))
             })
@@ -553,6 +575,18 @@ class MainActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(-1, dp(6)))
             }
             list.addView(row)
+            list.addView(android.view.View(this).apply { setBackgroundColor(Color.LTGRAY) },
+                LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        // Also show persisted clips in case WorkManager has not indexed them yet.
+        pendingFiles.filter { it.name !in knownNames }.forEach { file ->
+            list.addView(label(file.name, 14f).apply { setTextColor(Color.BLACK) })
+            list.addView(label("कतार में • इंटरनेट/अपलोड शुरू होने का इंतजार", 12f).apply {
+                setTextColor(Color.DKGRAY); setPadding(0, dp(3), 0, dp(8))
+            })
+            list.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100; progress = 0
+            }, LinearLayout.LayoutParams(-1, dp(6)))
             list.addView(android.view.View(this).apply { setBackgroundColor(Color.LTGRAY) },
                 LinearLayout.LayoutParams(-1, dp(1)))
         }
