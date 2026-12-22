@@ -59,12 +59,14 @@ object DriveUploader {
             put.connectTimeout = 30000
             put.readTimeout = 180000
             put.setRequestProperty("Content-Type", "video/mp4")
+            put.setRequestProperty("Connection", "keep-alive")
+            put.useCaches = false
             put.setFixedLengthStreamingMode(file.length())
             var sent = 0L
             var lastPercent = -1
             put.outputStream.use { out ->
                 file.inputStream().use { input ->
-                    val buffer = ByteArray(256 * 1024)
+                    val buffer = ByteArray(4 * 1024 * 1024)
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
