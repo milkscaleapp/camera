@@ -9,8 +9,11 @@ android {
         applicationId = "com.milkscaleapp.camera"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.23"
+        // GitHub Actions run number increases automatically on every workflow run.
+        // This keeps each generated APK versionCode higher than the previous one.
+        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 24
+        versionCode = 1000 + buildNumber
+        versionName = "1.$buildNumber"
     }
     signingConfigs {
         create("release") {
