@@ -662,8 +662,25 @@ class MainActivity : AppCompatActivity() {
             isIndeterminate = false
             max = 100
             progress = 0
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(65, 125, 245))
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(230, 234, 241))
+            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(Color.rgb(230, 234, 241))
+                }.also { it.setId(android.R.id.background) },
+                android.graphics.drawable.ClipDrawable(
+                    GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            Color.rgb(66, 133, 244),
+                            Color.rgb(52, 168, 83),
+                            Color.rgb(251, 188, 5),
+                            Color.rgb(234, 67, 53)
+                        )
+                    ).apply { cornerRadius = dp(8).toFloat() },
+                    Gravity.START,
+                    android.graphics.drawable.ClipDrawable.HORIZONTAL
+                ).also { it.setId(android.R.id.progress) }
+            ))
         }
         driveLoadingBar = track
         loadingPanel.addView(track, LinearLayout.LayoutParams(-1, dp(8)).apply {
