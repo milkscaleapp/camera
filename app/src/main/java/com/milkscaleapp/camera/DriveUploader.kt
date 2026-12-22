@@ -20,39 +20,74 @@ object DriveUploader {
     private const val MIME_FOLDER = "application/vnd.google-apps.folder"
     private const val DRIVE_SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file"
 
-    fun upload(context: Context, file: File, accountName: String): Boolean {
+    fun upload(context: Context, file: File, accountName: String, onProgress: (Int) -> Unit = {}): Boolean {
         if (!file.exists() || file.length() == 0L) throw IOException("Video file missing or empty")
         if (!isOnline(context)) throw IOException("No internet connection")
         val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
         val folderId = findOrCreateFolder(token)
-        val boundary = "----CameraApp" + System.currentTimeMillis()
-        val conn = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,parents").openConnection() as HttpURLConnection
+
+        val init = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,parents")
+            .openConnection() as HttpURLConnection
+        val sessionUrl: String
         try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 30000
-            conn.readTimeout = 120000
-            conn.setRequestProperty("Authorization", "Bearer $token")
-            conn.setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
-            conn.setRequestProperty("Connection", "close")
-            conn.outputStream.use { out ->
-                out.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".toByteArray())
-                out.write(JSONObject().put("name", file.name).put("mimeType", "video/mp4").put("parents", JSONArray().put(folderId)).toString().toByteArray())
-                out.write("\r\n--$boundary\r\nContent-Type: video/mp4\r\n\r\n".toByteArray())
-                file.inputStream().use { input -> input.copyTo(out, 256 * 1024) }
-                out.write("\r\n--$boundary--\r\n".toByteArray())
+            init.requestMethod = "POST"
+            init.doOutput = true
+            init.connectTimeout = 30000
+            init.readTimeout = 30000
+            init.setRequestProperty("Authorization", "Bearer $token")
+            init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
+            init.setRequestProperty("X-Upload-Content-Length", file.length().toString())
+            init.outputStream.use {
+                it.write(JSONObject().put("name", file.name).put("mimeType", "video/mp4")
+                    .put("parents", JSONArray().put(folderId)).toString().toByteArray())
+            }
+            val code = init.responseCode
+            val body = responseBody(init)
+            if (code !in 200..299) throw IOException("Drive upload session HTTP $code: $body")
+            sessionUrl = init.getHeaderField("Location") ?: throw IOException("Drive did not return upload session")
+        } finally {
+            init.disconnect()
+        }
+
+        val put = URL(sessionUrl).openConnection() as HttpURLConnection
+        try {
+            put.requestMethod = "PUT"
+            put.doOutput = true
+            put.connectTimeout = 30000
+            put.readTimeout = 180000
+            put.setRequestProperty("Content-Type", "video/mp4")
+            put.setFixedLengthStreamingMode(file.length())
+            var sent = 0L
+            var lastPercent = -1
+            put.outputStream.use { out ->
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                        sent += count
+                        val percent = ((sent * 100L) / file.length()).toInt().coerceIn(0, 99)
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            onProgress(percent)
+                        }
+                    }
+                }
                 out.flush()
             }
-            val code = conn.responseCode
-            val body = responseBody(conn)
+            val code = put.responseCode
+            val body = responseBody(put)
             if (code !in 200..299) {
                 Log.e(TAG, "Drive upload HTTP $code: $body")
                 throw IOException("Drive upload HTTP $code: $body")
             }
+            onProgress(100)
             Log.i(TAG, "Uploaded ${file.name}: $body")
             return true
         } finally {
-            conn.disconnect()
+            put.disconnect()
         }
     }
 
