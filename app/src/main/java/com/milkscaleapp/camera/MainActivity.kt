@@ -625,29 +625,82 @@ class MainActivity : AppCompatActivity() {
         pendingFiles.filter { it.name !in knownNames }.forEach { file -> addVideoCard(list, file.name, videoMeta(file), "कतार में • इंटरनेट/अपलोड शुरू होने का इंतजार", 0) }
     }
 
+    private var driveLoadingProgress = 0
+    private var driveLoadingBar: android.widget.ProgressBar? = null
+    private var driveLoadingPercent: TextView? = null
+    private val driveLoadingHandler = Handler(Looper.getMainLooper())
+    private val driveLoadingRunnable = object : Runnable {
+        override fun run() {
+            if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return
+            if (driveLoadingProgress < 90) {
+                driveLoadingProgress = (driveLoadingProgress + 1).coerceAtMost(90)
+                driveLoadingBar?.progress = driveLoadingProgress
+                driveLoadingPercent?.text = "$driveLoadingProgress%"
+            }
+            driveLoadingHandler.postDelayed(this, 180)
+        }
+    }
+
     private fun loadDriveVideos() {
         val list = uploadQueueContainer ?: return
+        driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
+        driveLoadingProgress = 0
         list.removeAllViews()
-        val loadingRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(14), dp(4), dp(14))
+        list.gravity = Gravity.CENTER
+        list.minimumHeight = dp(420)
+
+        val loadingPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(24), dp(28), dp(24))
         }
-        loadingRow.addView(android.widget.ProgressBar(this).apply { isIndeterminate = true },
-            LinearLayout.LayoutParams(dp(22), dp(22)))
-        loadingRow.addView(label("Loading Drive videos…", 12f).apply {
-            setTextColor(Color.DKGRAY)
-            setPadding(dp(10), 0, 0, 0)
+        loadingPanel.addView(label("Loading Drive videos…", 14f).apply {
+            setTextColor(Color.rgb(65, 70, 80))
+            gravity = Gravity.CENTER
         })
-        list.addView(loadingRow)
-        val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
+        val track = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(65, 125, 245))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(230, 234, 241))
+        }
+        driveLoadingBar = track
+        loadingPanel.addView(track, LinearLayout.LayoutParams(-1, dp(8)).apply {
+            topMargin = dp(18)
+            bottomMargin = dp(10)
+        })
+        val percent = label("0%", 13f).apply {
+            setTextColor(Color.rgb(65, 125, 245))
+            gravity = Gravity.CENTER
+        }
+        driveLoadingPercent = percent
+        loadingPanel.addView(percent)
+        list.addView(loadingPanel, LinearLayout.LayoutParams(-1, dp(420)))
+        driveLoadingHandler.post(driveLoadingRunnable)
+
+        val account = GoogleSignIn.getLastSignedInAccount(this)?.email
+        if (account == null) {
+            driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
+            list.removeAllViews()
+            list.addView(label("Google Drive is not connected.", 12f).apply {
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(170, 55, 45))
+            }, LinearLayout.LayoutParams(-1, dp(420)))
+            return
+        }
         Thread {
             try {
                 val files = DriveUploader.listUploadedFiles(this, account)
                 runOnUiThread {
+                    driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
                     if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return@runOnUiThread
+                    driveLoadingBar?.progress = 100
+                    driveLoadingPercent?.text = "100%"
                     list.removeAllViews()
-                    if (files.isEmpty()) list.addView(label("No videos found in Drive", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+                    list.gravity = Gravity.TOP
+                    list.minimumHeight = 0
+                    if (files.isEmpty()) list.addView(label("No videos found in Drive", 12f).apply { setTextColor(Color.GRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
                     else files.forEachIndexed { index, file ->
                         val date = file.modifiedTime?.let {
                             try { java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date.from(java.time.Instant.parse(it))) }
@@ -659,9 +712,12 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {
                 runOnUiThread {
+                    driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
                     if (uploadQueueDialogIsShowing() && uploadQueueShowDrive) {
                         list.removeAllViews()
-                        list.addView(label("Could not load Drive videos. Check connection or permission.", 12f).apply { setTextColor(Color.rgb(170, 55, 45)); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+                        list.gravity = Gravity.TOP
+                        list.minimumHeight = 0
+                        list.addView(label("Could not load Drive videos. Check connection or permission.", 12f).apply { setTextColor(Color.rgb(170, 55, 45)); setPadding(dp(4), dp(12), 0, dp(12)) })
                     }
                 }
             }
