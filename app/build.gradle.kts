@@ -11,8 +11,9 @@ android {
         targetSdk = 35
         // GitHub Actions run number increases automatically on every workflow run.
         // This keeps each generated APK versionCode higher than the previous one.
+        // Version code base raised to 2000.
         val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 24
-        versionCode = 1000 + buildNumber
+        versionCode = 2000 + buildNumber
         versionName = "1.$buildNumber"
     }
     signingConfigs {
