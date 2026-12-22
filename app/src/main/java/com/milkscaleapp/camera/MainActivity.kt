@@ -516,6 +516,10 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
         val dialog = AlertDialog.Builder(this).setTitle("Videos").setView(content).setPositiveButton("Close", null).create()
         dialog.show()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(22).toFloat()
+        })
         uploadQueueDialog = dialog
         uploadQueueContainer = scroll.getChildAt(0) as LinearLayout
         queueTab.setOnClickListener { uploadQueueShowDrive = false; styleVideoTab(queueTab, driveTab); renderUploadQueue(latestUploadInfos) }
@@ -571,7 +575,7 @@ class MainActivity : AppCompatActivity() {
         val visibleInfos = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         if (visibleInfos.isEmpty() && pendingFiles.isEmpty()) {
-            list.addView(label("अभी कोई वीडियो अपलोड कतार में नहीं है।", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(14), dp(4), dp(14)) })
+            list.addView(label("No videos in queue", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(14), dp(4), dp(14)) })
             return
         }
         visibleInfos.forEach { info ->
@@ -593,7 +597,18 @@ class MainActivity : AppCompatActivity() {
     private fun loadDriveVideos() {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
-        list.addView(label("Google Drive से वीडियो लोड हो रही हैं…", 12f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+        val loadingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(14), dp(4), dp(14))
+        }
+        loadingRow.addView(android.widget.ProgressBar(this).apply { isIndeterminate = true },
+            LinearLayout.LayoutParams(dp(22), dp(22)))
+        loadingRow.addView(label("Loading Drive videos…", 12f).apply {
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(10), 0, 0, 0)
+        })
+        list.addView(loadingRow)
         val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
         Thread {
             try {
@@ -601,13 +616,13 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return@runOnUiThread
                     list.removeAllViews()
-                    if (files.isEmpty()) list.addView(label("Drive folder में अभी कोई वीडियो नहीं मिली।", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+                    if (files.isEmpty()) list.addView(label("No videos found in Drive", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
                     else files.forEach { file ->
                         val date = file.modifiedTime?.let {
                             try { java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date.from(java.time.Instant.parse(it))) }
-                            catch (_: Exception) { "तारीख उपलब्ध नहीं" }
+                            catch (_: Exception) { "Date unavailable" }
                         } ?: "तारीख उपलब्ध नहीं"
-                        val size = file.size?.toLongOrNull()?.let { android.text.format.Formatter.formatShortFileSize(this, it) } ?: "आकार उपलब्ध नहीं"
+                        val size = file.size?.toLongOrNull()?.let { android.text.format.Formatter.formatShortFileSize(this, it) } ?: "Size unavailable"
                         addVideoCard(list, file.name, "$date   •   $size", "✓ Drive में सुरक्षित")
                     }
                 }
@@ -615,7 +630,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (uploadQueueDialogIsShowing() && uploadQueueShowDrive) {
                         list.removeAllViews()
-                        list.addView(label("Drive videos नहीं मिल सकीं। Internet/permission जाँचें।", 12f).apply { setTextColor(Color.rgb(170, 55, 45)); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+                        list.addView(label("Could not load Drive videos. Check connection or permission.", 12f).apply { setTextColor(Color.rgb(170, 55, 45)); setPadding(dp(4), dp(12), dp(4), dp(12)) })
                     }
                 }
             }
