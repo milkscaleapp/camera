@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
         drive = action("☁") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue(true) else connectDrive()
-        }.apply { contentDescription = "Connect Google Drive / view Drive videos" }
+        }.apply { contentDescription = "Connect Google Drive / open Backup" }
         queueButton = action("☷") { showUploadQueue() }.apply {
             contentDescription = "Show video upload queue"
         }
