@@ -3,6 +3,7 @@ package com.milkscaleapp.camera
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.WorkerParameters
 import com.google.android.gms.auth.GoogleAuthException
 import java.io.File
@@ -18,7 +19,9 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             return Result.failure()
         }
         return try {
-            val ok = DriveUploader.upload(applicationContext, clip, account)
+            val ok = DriveUploader.upload(applicationContext, clip, account) { percent ->
+                setProgressAsync(Data.Builder().putInt("progress", percent).build())
+            }
             if (ok) {
                 if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
                 val prefs = applicationContext.getSharedPreferences("upload_counts", Context.MODE_PRIVATE)
