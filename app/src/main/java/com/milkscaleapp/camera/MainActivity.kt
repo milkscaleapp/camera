@@ -568,6 +568,37 @@ class MainActivity : AppCompatActivity() {
         list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
     }
 
+    private fun addDriveVideoRow(list: LinearLayout, name: String, meta: String, last: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        row.addView(label("▣", 23f).apply {
+            setTextColor(Color.rgb(95, 105, 120))
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, 0, 0)
+        }
+        details.addView(label(name, 13f).apply {
+            setTextColor(Color.rgb(28, 31, 36))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        details.addView(label(meta, 10.5f).apply {
+            setTextColor(Color.rgb(105, 111, 120))
+            setPadding(0, dp(3), 0, 0)
+            maxLines = 1
+        })
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        list.addView(row, LinearLayout.LayoutParams(-1, -2))
+        if (!last) list.addView(android.view.View(this).apply {
+            setBackgroundColor(Color.rgb(225, 228, 232))
+        }, LinearLayout.LayoutParams(-1, dp(1)))
+    }
+
     private fun renderUploadQueue(infos: List<androidx.work.WorkInfo>) {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
@@ -617,13 +648,13 @@ class MainActivity : AppCompatActivity() {
                     if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return@runOnUiThread
                     list.removeAllViews()
                     if (files.isEmpty()) list.addView(label("No videos found in Drive", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
-                    else files.forEach { file ->
+                    else files.forEachIndexed { index, file ->
                         val date = file.modifiedTime?.let {
                             try { java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date.from(java.time.Instant.parse(it))) }
                             catch (_: Exception) { "Date unavailable" }
-                        } ?: "तारीख उपलब्ध नहीं"
+                        } ?: "Date unavailable"
                         val size = file.size?.toLongOrNull()?.let { android.text.format.Formatter.formatShortFileSize(this, it) } ?: "Size unavailable"
-                        addVideoCard(list, file.name, "$date   •   $size", "✓ Drive में सुरक्षित")
+                        addDriveVideoRow(list, file.name, "$date   •   $size", index == files.lastIndex)
                     }
                 }
             } catch (_: Exception) {
