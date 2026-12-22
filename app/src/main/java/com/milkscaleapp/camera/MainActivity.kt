@@ -666,7 +666,7 @@ class MainActivity : AppCompatActivity() {
                 GradientDrawable().apply {
                     cornerRadius = dp(8).toFloat()
                     setColor(Color.rgb(230, 234, 241))
-                }.also { it.setId(android.R.id.background) },
+                },
                 android.graphics.drawable.ClipDrawable(
                     GradientDrawable(
                         GradientDrawable.Orientation.LEFT_RIGHT,
@@ -679,8 +679,11 @@ class MainActivity : AppCompatActivity() {
                     ).apply { cornerRadius = dp(8).toFloat() },
                     Gravity.START,
                     android.graphics.drawable.ClipDrawable.HORIZONTAL
-                ).also { it.setId(android.R.id.progress) }
-            ))
+                )
+            )).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            }
         }
         driveLoadingBar = track
         loadingPanel.addView(track, LinearLayout.LayoutParams(-1, dp(8)).apply {
