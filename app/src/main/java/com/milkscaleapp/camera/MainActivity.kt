@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
         drive = action("☁") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue(true) else connectDrive()
-        }.apply { contentDescription = "Connect Google Drive / view Drive videos" }
+        }.apply { contentDescription = "Connect Google Drive / open Backup" }
         queueButton = action("☷") { showUploadQueue() }.apply {
             contentDescription = "Show video upload queue"
         }
@@ -414,9 +414,7 @@ class MainActivity : AppCompatActivity() {
                             clipFile.delete()
                         }
                         val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                        status.text = "Part $segmentNumber • " + (if (localSaved) "Documents/Camera saved" else "Documents save failed") +
-                            " • " + (if (uploadCopy != null) "Drive upload queued" else "Upload queue failed") +
-                            " • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " uploaded"
+                        status.text = ""
                     }
                     record.visibility = android.view.View.VISIBLE
                     if (restart && !appLeaving && !isFinishing && !isDestroyed) {
@@ -507,14 +505,14 @@ class MainActivity : AppCompatActivity() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
         val queueTab = action("Upload queue", {})
-        val driveTab = action("Drive videos", {})
+        val driveTab = action("Backup", {})
         tabs.addView(queueTab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(4), 0) })
         tabs.addView(driveTab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(2), 0) })
         content.addView(tabs)
         content.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(210, 213, 218)) }, LinearLayout.LayoutParams(-1, dp(1)))
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
         scroll.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
-        val dialog = AlertDialog.Builder(this).setTitle("Videos").setView(content).setPositiveButton("Close", null).create()
+        val dialog = AlertDialog.Builder(this).setTitle("Backup").setView(content).setPositiveButton("Close", null).create()
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             setColor(Color.WHITE)
@@ -574,17 +572,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
         }
-        val videoIcon = android.widget.FrameLayout(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(30, 136, 229), Color.rgb(124, 77, 255))
-            ).apply { cornerRadius = dp(14).toFloat() }
-            addView(label("📹", 30f).apply {
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-            }, android.widget.FrameLayout.LayoutParams(-1, -1))
-        }
-        row.addView(videoIcon, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val videoIcon = VideoFileIcon(this)
+        row.addView(videoIcon, LinearLayout.LayoutParams(dp(56), dp(64)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, 0, 0)
@@ -632,102 +621,46 @@ class MainActivity : AppCompatActivity() {
         pendingFiles.filter { it.name !in knownNames }.forEach { file -> addVideoCard(list, file.name, videoMeta(file), "कतार में • इंटरनेट/अपलोड शुरू होने का इंतजार", 0) }
     }
 
-    private var driveLoadingProgress = 0
-    private var driveLoadingBar: android.widget.ProgressBar? = null
-    private var driveLoadingPercent: TextView? = null
-    private val driveLoadingHandler = Handler(Looper.getMainLooper())
-    private val driveLoadingRunnable = object : Runnable {
-        override fun run() {
-            if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return
-            if (driveLoadingProgress < 90) {
-                driveLoadingProgress = (driveLoadingProgress + 1).coerceAtMost(90)
-                driveLoadingBar?.progress = driveLoadingProgress
-                driveLoadingPercent?.text = "$driveLoadingProgress%"
-            }
-            driveLoadingHandler.postDelayed(this, 180)
-        }
-    }
+    private var driveSkeleton: ShimmerSkeletonView? = null
 
     private fun loadDriveVideos() {
         val list = uploadQueueContainer ?: return
-        driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
-        driveLoadingProgress = 0
+        driveSkeleton?.stopShimmer()
         list.removeAllViews()
-        list.gravity = Gravity.CENTER
+        list.gravity = Gravity.TOP
         list.minimumHeight = dp(420)
-
-        val loadingPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(24), dp(28), dp(24))
-        }
-        loadingPanel.addView(label("Loading Drive videos…", 14f).apply {
-            setTextColor(Color.rgb(65, 70, 80))
-            gravity = Gravity.CENTER
-        })
-        val track = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 100
-            progress = 0
-            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
-                    setColor(Color.rgb(230, 234, 241))
-                },
-                android.graphics.drawable.ClipDrawable(
-                    GradientDrawable(
-                        GradientDrawable.Orientation.LEFT_RIGHT,
-                        intArrayOf(
-                            Color.rgb(66, 133, 244),
-                            Color.rgb(52, 168, 83),
-                            Color.rgb(251, 188, 5),
-                            Color.rgb(234, 67, 53)
-                        )
-                    ).apply { cornerRadius = dp(8).toFloat() },
-                    Gravity.START,
-                    android.graphics.drawable.ClipDrawable.HORIZONTAL
-                )
-            )).apply {
-                setId(0, android.R.id.background)
-                setId(1, android.R.id.progress)
-            }
-        }
-        driveLoadingBar = track
-        loadingPanel.addView(track, LinearLayout.LayoutParams(-1, dp(8)).apply {
-            topMargin = dp(18)
-            bottomMargin = dp(10)
-        })
-        val percent = label("0%", 13f).apply {
-            setTextColor(Color.rgb(65, 125, 245))
-            gravity = Gravity.CENTER
-        }
-        driveLoadingPercent = percent
-        loadingPanel.addView(percent)
-        list.addView(loadingPanel, LinearLayout.LayoutParams(-1, dp(420)))
-        driveLoadingHandler.post(driveLoadingRunnable)
 
         val account = GoogleSignIn.getLastSignedInAccount(this)?.email
         if (account == null) {
-            driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
-            list.removeAllViews()
+            list.minimumHeight = dp(420)
             list.addView(label("Google Drive is not connected.", 12f).apply {
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(170, 55, 45))
             }, LinearLayout.LayoutParams(-1, dp(420)))
             return
         }
+
+        val skeleton = ShimmerSkeletonView(this)
+        driveSkeleton = skeleton
+        list.addView(skeleton, LinearLayout.LayoutParams(-1, dp(420)))
+
         Thread {
             try {
                 val files = DriveUploader.listUploadedFiles(this, account)
                 runOnUiThread {
-                    driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
-                    if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) return@runOnUiThread
-                    driveLoadingBar?.progress = 100
-                    driveLoadingPercent?.text = "100%"
+                    if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) {
+                        skeleton.stopShimmer()
+                        return@runOnUiThread
+                    }
+                    skeleton.stopShimmer()
+                    if (driveSkeleton === skeleton) driveSkeleton = null
                     list.removeAllViews()
                     list.gravity = Gravity.TOP
                     list.minimumHeight = 0
-                    if (files.isEmpty()) list.addView(label("No videos found in Drive", 12f).apply { setTextColor(Color.GRAY); setPadding(dp(4), dp(12), dp(4), dp(12)) })
+                    if (files.isEmpty()) list.addView(label("No videos found in Drive", 12f).apply {
+                        setTextColor(Color.GRAY)
+                        setPadding(dp(4), dp(12), dp(4), dp(12))
+                    })
                     else files.forEachIndexed { index, file ->
                         val date = file.modifiedTime?.let {
                             try { java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date.from(java.time.Instant.parse(it))) }
@@ -739,12 +672,16 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    driveLoadingHandler.removeCallbacks(driveLoadingRunnable)
+                    skeleton.stopShimmer()
+                    if (driveSkeleton === skeleton) driveSkeleton = null
                     if (uploadQueueDialogIsShowing() && uploadQueueShowDrive) {
                         list.removeAllViews()
                         list.gravity = Gravity.TOP
                         list.minimumHeight = 0
-                        list.addView(label("Could not load Drive videos. Check connection or permission.", 12f).apply { setTextColor(Color.rgb(170, 55, 45)); setPadding(dp(4), dp(12), 0, dp(12)) })
+                        list.addView(label("Could not load Drive videos. Check connection or permission.", 12f).apply {
+                            setTextColor(Color.rgb(170, 55, 45))
+                            setPadding(dp(4), dp(12), 0, dp(12))
+                        })
                     }
                 }
             }
@@ -753,7 +690,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showDriveFiles() = showUploadQueue(true)
 
-    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "Finishing current part…" }
+    private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "" }
 
     // Finalize the current short clip when the user leaves the app or presses Back.
     // WorkManager keeps the upload queued after this Activity is gone.
@@ -777,4 +714,99 @@ class MainActivity : AppCompatActivity() {
         }
         super.onDestroy()
     }
+    // A folded-corner video file symbol with a clear white play mark.
+    private inner class VideoFileIcon(context: android.content.Context) : android.view.View(context) {
+        private val paper = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val fold = android.graphics.Path()
+        private val play = android.graphics.Path()
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val corner = w * 0.27f
+            paper.shader = android.graphics.LinearGradient(0f, 0f, w, h,
+                Color.rgb(205, 174, 255), Color.rgb(139, 82, 225), android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(0f, 0f, w, h, dp(9).toFloat(), dp(9).toFloat(), paper)
+            paper.shader = null
+            paper.color = Color.rgb(232, 215, 255)
+            fold.reset()
+            fold.moveTo(w - corner, 0f)
+            fold.lineTo(w, corner)
+            fold.lineTo(w - corner, corner)
+            fold.close()
+            canvas.drawPath(fold, paper)
+            paper.color = Color.WHITE
+            play.reset()
+            play.moveTo(w * 0.39f, h * 0.34f)
+            play.lineTo(w * 0.39f, h * 0.66f)
+            play.lineTo(w * 0.70f, h * 0.50f)
+            play.close()
+            canvas.drawPath(play, paper)
+        }
+    }
+
+    // Shimmering file-row placeholders remain visible until the Drive response arrives.
+    private inner class ShimmerSkeletonView(context: android.content.Context) : android.view.View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private var shimmerX = -dp(260).toFloat()
+        private var animator: android.animation.ValueAnimator? = null
+        init {
+            setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+            startShimmer()
+        }
+        private fun startShimmer() {
+            animator?.cancel()
+            animator = android.animation.ValueAnimator.ofFloat(-dp(300).toFloat(), dp(520).toFloat()).apply {
+                duration = 1250L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                addUpdateListener {
+                    shimmerX = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+        fun stopShimmer() {
+            animator?.cancel()
+            animator = null
+        }
+        override fun onDetachedFromWindow() {
+            stopShimmer()
+            super.onDetachedFromWindow()
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val base = Color.rgb(232, 234, 239)
+            val highlight = Color.rgb(249, 250, 252)
+            paint.shader = android.graphics.LinearGradient(
+                shimmerX, 0f, shimmerX + dp(180), dp(120).toFloat(),
+                intArrayOf(base, highlight, base),
+                floatArrayOf(0f, 0.5f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            val rowHeight = dp(86).toFloat()
+            val icon = dp(56).toFloat()
+            val left = dp(4).toFloat()
+            for (i in 0 until 4) {
+                val top = dp(10).toFloat() + i * rowHeight
+                canvas.drawRoundRect(left, top, left + icon, top + dp(64), dp(9).toFloat(), dp(9).toFloat(), paint)
+                val textLeft = left + icon + dp(12)
+                canvas.drawRoundRect(textLeft, top + dp(10), width - dp(18).toFloat(), top + dp(23), dp(5).toFloat(), dp(5).toFloat(), paint)
+                canvas.drawRoundRect(textLeft, top + dp(34), textLeft + (width - textLeft) * 0.62f, top + dp(44), dp(5).toFloat(), dp(5).toFloat(), paint)
+                if (i < 3) {
+                    paint.shader = null
+                    paint.color = Color.rgb(238, 240, 243)
+                    canvas.drawRect(left, top + rowHeight - dp(2), width - left, top + rowHeight - dp(1), paint)
+                    paint.shader = android.graphics.LinearGradient(
+                        shimmerX, 0f, shimmerX + dp(180), dp(120).toFloat(),
+                        intArrayOf(base, highlight, base),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                }
+            }
+            paint.shader = null
+        }
+    }
+
 }
