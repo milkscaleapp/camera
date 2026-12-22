@@ -573,7 +573,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(10), 0, dp(10))
         }
         val videoIcon = VideoFileIcon(this)
-        row.addView(videoIcon, LinearLayout.LayoutParams(dp(56), dp(64)))
+        row.addView(videoIcon, LinearLayout.LayoutParams(dp(32), dp(38)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, 0, 0)
@@ -717,24 +717,15 @@ class MainActivity : AppCompatActivity() {
     // A folded-corner video file symbol with a clear white play mark.
     private inner class VideoFileIcon(context: android.content.Context) : android.view.View(context) {
         private val paper = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val fold = android.graphics.Path()
         private val play = android.graphics.Path()
         override fun onDraw(canvas: android.graphics.Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
-            val corner = w * 0.27f
             paper.shader = android.graphics.LinearGradient(0f, 0f, w, h,
                 Color.rgb(205, 174, 255), Color.rgb(139, 82, 225), android.graphics.Shader.TileMode.CLAMP)
             canvas.drawRoundRect(0f, 0f, w, h, dp(9).toFloat(), dp(9).toFloat(), paper)
             paper.shader = null
-            paper.color = Color.rgb(232, 215, 255)
-            fold.reset()
-            fold.moveTo(w - corner, 0f)
-            fold.lineTo(w, corner)
-            fold.lineTo(w - corner, corner)
-            fold.close()
-            canvas.drawPath(fold, paper)
             paper.color = Color.WHITE
             play.reset()
             play.moveTo(w * 0.39f, h * 0.34f)
@@ -785,11 +776,11 @@ class MainActivity : AppCompatActivity() {
                 android.graphics.Shader.TileMode.CLAMP
             )
             val rowHeight = dp(86).toFloat()
-            val icon = dp(56).toFloat()
+            val icon = dp(32).toFloat()
             val left = dp(4).toFloat()
             for (i in 0 until 4) {
                 val top = dp(10).toFloat() + i * rowHeight
-                canvas.drawRoundRect(left, top, left + icon, top + dp(64), dp(9).toFloat(), dp(9).toFloat(), paint)
+                canvas.drawRoundRect(left, top, left + icon, top + dp(38), dp(6).toFloat(), dp(6).toFloat(), paint)
                 val textLeft = left + icon + dp(12)
                 canvas.drawRoundRect(textLeft, top + dp(10), width - dp(18).toFloat(), top + dp(23), dp(5).toFloat(), dp(5).toFloat(), paint)
                 canvas.drawRoundRect(textLeft, top + dp(34), textLeft + (width - textLeft) * 0.62f, top + dp(44), dp(5).toFloat(), dp(5).toFloat(), paint)
