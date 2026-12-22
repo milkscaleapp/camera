@@ -574,10 +574,17 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
         }
-        row.addView(label("▣", 23f).apply {
-            setTextColor(Color.rgb(95, 105, 120))
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val videoIcon = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(30, 136, 229), Color.rgb(124, 77, 255))
+            ).apply { cornerRadius = dp(14).toFloat() }
+            addView(label("📹", 30f).apply {
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+            }, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        row.addView(videoIcon, LinearLayout.LayoutParams(dp(52), dp(52)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, 0, 0)
