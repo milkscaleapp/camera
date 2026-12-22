@@ -14,6 +14,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+data class DriveVideoFile(val id: String, val name: String, val size: String?, val modifiedTime: String?)
+
 object DriveUploader {
     private const val TAG = "DriveUploader"
     private const val FOLDER_NAME = "Camera app videos"
@@ -91,16 +93,16 @@ object DriveUploader {
         }
     }
 
-    fun listUploadedFiles(context: Context, accountName: String): List<String> {
+    fun listUploadedFiles(context: Context, accountName: String): List<DriveVideoFile> {
         val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
         val folderId = findOrCreateFolder(token)
-        val result = mutableListOf<String>()
+        val result = mutableListOf<DriveVideoFile>()
         var pageToken: String? = null
         do {
             val query = "'$folderId' in parents and trashed=false and mimeType='video/mp4'"
             val url = StringBuilder("https://www.googleapis.com/drive/v3/files?q=")
                 .append(URLEncoder.encode(query, "UTF-8"))
-                .append("&fields=nextPageToken,files(id,name)&pageSize=100&orderBy=name")
+                .append("&fields=nextPageToken,files(id,name,size,modifiedTime)&pageSize=100&orderBy=name")
             if (pageToken != null) url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
             val conn = URL(url.toString()).openConnection() as HttpURLConnection
             try {
@@ -113,8 +115,11 @@ object DriveUploader {
                 val json = JSONObject(body)
                 val files = json.optJSONArray("files") ?: JSONArray()
                 for (i in 0 until files.length()) {
-                    val name = files.getJSONObject(i).optString("name")
-                    if (name.isNotBlank()) result.add(name)
+                    val item = files.getJSONObject(i)
+                    val name = item.optString("name")
+                    if (name.isNotBlank()) result.add(
+                        DriveVideoFile(item.optString("id"), name, item.optString("size").takeIf { it.isNotBlank() }, item.optString("modifiedTime").takeIf { it.isNotBlank() })
+                    )
                 }
                 pageToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
             } finally {
