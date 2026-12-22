@@ -482,6 +482,7 @@ class MainActivity : AppCompatActivity() {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, java.util.concurrent.TimeUnit.SECONDS)
             .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build())
             .addTag("drive_upload")
+            .addTag("upload_file:" + File(filePath).name)
             .build()
         WorkManager.getInstance(this).enqueue(request)
     }
@@ -525,8 +526,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         infos.forEach { info ->
-            val path = info.inputData.getString("filePath").orEmpty()
-            val name = File(path).name.ifBlank { "Video file" }
+            val name = info.tags.firstOrNull { it.startsWith("upload_file:") }
+                ?.removePrefix("upload_file:") ?: "Video file"
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
             val stateText = when (info.state) {
                 androidx.work.WorkInfo.State.ENQUEUED -> "कतार में • इंटरनेट/अपलोड स्लॉट का इंतजार"
