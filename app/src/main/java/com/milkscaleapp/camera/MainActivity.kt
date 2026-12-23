@@ -674,12 +674,13 @@ class MainActivity : AppCompatActivity() {
             .enqueue()
     }
     // Automatically sync every public GitHub video to app-private storage, one at a time.
-    // Wi-Fi only prevents unexpected mobile-data use; Android resumes the work when Wi-Fi returns.
+    // Use any validated internet connection: Wi-Fi or mobile data. WorkManager waits
+    // while offline and resumes automatically when either connection becomes available.
     private fun enqueueOfflineVideoSync() {
         val request = OneTimeWorkRequestBuilder<OfflineVideoSyncWorker>()
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
                     .setRequiresStorageNotLow(true)
                     .build()
             )
