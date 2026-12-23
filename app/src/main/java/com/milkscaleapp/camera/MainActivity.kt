@@ -539,7 +539,7 @@ class MainActivity : AppCompatActivity() {
         val sequence = countPrefs.getInt("file_sequence", 0) + 1
         countPrefs.edit().putInt("file_sequence", sequence).apply()
         segmentNumber = sequence
-        val name = "Camera(" + sequence + ").mp4"
+        val name = "Camera-" + sequence + ".mp4"
         // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
         val clipFile = File(cacheDir, name)
         val output = FileOutputOptions.Builder(clipFile).build()
