@@ -874,7 +874,7 @@ class MainActivity : AppCompatActivity() {
                 floatArrayOf(0f, 0.5f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            val rowHeight = dp(86).toFloat()
+            val rowHeight = dp(58).toFloat()
             val icon = dp(32).toFloat()
             val left = dp(4).toFloat()
             for (i in 0 until 4) {
