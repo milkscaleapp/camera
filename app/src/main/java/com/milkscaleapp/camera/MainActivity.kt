@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var drive: TextView
     private lateinit var github: TextView
     private lateinit var queueButton: TextView
+    private lateinit var offlineButton: TextView
     private lateinit var internetStatus: TextView
     private var connectivityManager: ConnectivityManager? = null
     private val internetNetworkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -132,6 +133,9 @@ class MainActivity : AppCompatActivity() {
         queueButton = action("☷") { showUploadQueue() }.apply {
             contentDescription = "Show video upload queue"
         }
+        offlineButton = action("⬇") { showOfflineVideos() }.apply {
+            contentDescription = "Offline videos"
+        }
         github = action("GH") { showGitHubConnection() }.apply {
             contentDescription = "Connect GitHub video backup"
         }
@@ -146,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         top.addView(internetStatus, LinearLayout.LayoutParams(dp(32), dp(42)))
         top.addView(flash, LinearLayout.LayoutParams(dp(44), dp(42)))
         top.addView(queueButton, LinearLayout.LayoutParams(dp(48), dp(42)))
+        top.addView(offlineButton, LinearLayout.LayoutParams(dp(42), dp(42)))
         top.addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
         top.addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(top)
@@ -277,6 +282,8 @@ class MainActivity : AppCompatActivity() {
         updateDriveLabel()
         updateGitHubLabel()
         observeUploadQueueCount()
+        enqueueOfflineVideoSync()
+        updateOfflineButton()
         registerInternetStatus()
         fetchOnlineUiConfig()
     }
@@ -666,6 +673,173 @@ class MainActivity : AppCompatActivity() {
             .beginUniqueWork("drive_upload_fifo_queue", androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request)
             .enqueue()
     }
+    // Automatically sync every public GitHub video to app-private storage, one at a time.
+    // Wi-Fi only prevents unexpected mobile-data use; Android resumes the work when Wi-Fi returns.
+    private fun enqueueOfflineVideoSync() {
+        val request = OneTimeWorkRequestBuilder<OfflineVideoSyncWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresStorageNotLow(true)
+                    .build()
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+            .addTag("offline_video_sync")
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            "offline_video_sync",
+            androidx.work.ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    private fun updateOfflineButton() {
+        if (!::offlineButton.isInitialized) return
+        val count = File(filesDir, "offline_videos").listFiles()?.count { it.isFile && !it.name.endsWith(".part") } ?: 0
+        offlineButton.text = if (count > 0) "⬇$count" else "⬇"
+        offlineButton.contentDescription = "$count offline videos"
+    }
+
+    private fun showOfflineVideos() {
+        val scroll = android.widget.ScrollView(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        scroll.addView(list)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Offline videos")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Sync", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                enqueueOfflineVideoSync()
+                Toast.makeText(this, "Video sync queued", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(20).toFloat()
+        })
+        val observer = androidx.lifecycle.Observer<List<androidx.work.WorkInfo>> { infos ->
+            renderOfflineVideos(list, infos)
+        }
+        val live = WorkManager.getInstance(this).getWorkInfosByTagLiveData("offline_video_sync")
+        live.observe(this, observer)
+        dialog.setOnDismissListener { live.removeObserver(observer) }
+        renderOfflineVideos(list, emptyList())
+    }
+
+    private fun renderOfflineVideos(list: LinearLayout, infos: List<androidx.work.WorkInfo>) {
+        list.removeAllViews()
+        val active = infos.lastOrNull {
+            it.state == androidx.work.WorkInfo.State.RUNNING ||
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                it.state == androidx.work.WorkInfo.State.BLOCKED
+        }
+        if (active != null) {
+            val data = active.progress
+            val current = data.getString("currentName").orEmpty()
+            val percent = data.getInt("progress", 0).coerceIn(0, 100)
+            val done = data.getInt("done", 0)
+            val total = data.getInt("total", 0)
+            val message = when (active.state) {
+                androidx.work.WorkInfo.State.RUNNING -> if (current.isBlank()) "Updating offline library" else "$current  •  $percent%"
+                else -> "Waiting for Wi-Fi connection"
+            }
+            list.addView(label(message, 12f).apply {
+                setTextColor(Color.rgb(35, 42, 52))
+                setPadding(0, 0, 0, dp(7))
+            })
+            list.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = if (total > 0) (((done * 100f) + percent) / total).toInt().coerceIn(0, 100) else percent
+            }, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(12) })
+        } else if (infos.any { it.state == androidx.work.WorkInfo.State.SUCCEEDED }) {
+            list.addView(label("Offline library is up to date", 12f).apply {
+                setTextColor(Color.rgb(35, 125, 85))
+                setPadding(0, 0, 0, dp(12))
+            })
+        }
+
+        val folder = File(filesDir, "offline_videos")
+        val files = folder.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        if (files.isEmpty()) {
+            list.addView(label("No videos downloaded yet", 13f).apply {
+                setTextColor(Color.DKGRAY)
+                setPadding(0, dp(14), 0, dp(14))
+            })
+        }
+        files.forEach { file ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(9), 0, dp(9))
+            }
+            row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(34), dp(40)))
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), 0, dp(6), 0)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { playOfflineVideo(file) }
+            }
+            details.addView(label(file.name, 12.5f).apply {
+                setTextColor(Color.rgb(28, 31, 36))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            })
+            details.addView(label(android.text.format.Formatter.formatShortFileSize(this@MainActivity, file.length()), 10.5f).apply {
+                setTextColor(Color.rgb(105, 111, 120))
+                setPadding(0, dp(3), 0, 0)
+            })
+            row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(action("▶") { playOfflineVideo(file) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            row.addView(action("×") {
+                AlertDialog.Builder(this)
+                    .setMessage("Delete ${file.name}?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        file.delete()
+                        updateOfflineButton()
+                        val refreshed = WorkManager.getInstance(this).getWorkInfosByTagLiveData("offline_video_sync").value.orEmpty()
+                        renderOfflineVideos(list, refreshed)
+                    }
+                    .show()
+            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(5) })
+            list.addView(row)
+            list.addView(android.view.View(this).apply {
+                setBackgroundColor(Color.rgb(225, 228, 232))
+            }, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        updateOfflineButton()
+    }
+
+    private fun playOfflineVideo(file: File) {
+        val playerDialog = android.app.Dialog(this)
+        val videoView = android.widget.VideoView(this)
+        videoView.setBackgroundColor(Color.BLACK)
+        val controls = android.widget.MediaController(this)
+        controls.setAnchorView(videoView)
+        videoView.setMediaController(controls)
+        playerDialog.setContentView(videoView)
+        playerDialog.show()
+        playerDialog.window?.setLayout(-1, -1)
+        videoView.setVideoPath(file.absolutePath)
+        videoView.setOnPreparedListener { player ->
+            player.isLooping = false
+            videoView.start()
+        }
+        videoView.setOnErrorListener { _, _, _ ->
+            Toast.makeText(this, "Video could not be played", Toast.LENGTH_SHORT).show()
+            playerDialog.dismiss()
+            true
+        }
+    }
+
     private fun showUploadQueue(showDrive: Boolean = false) {
         val scroll = android.widget.ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
