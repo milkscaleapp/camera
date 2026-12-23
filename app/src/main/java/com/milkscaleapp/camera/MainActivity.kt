@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.provider.MediaStore
 import android.content.ContentValues
 import android.os.Build
@@ -53,6 +56,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var record: TextView
     private lateinit var drive: TextView
     private lateinit var queueButton: TextView
+    private lateinit var internetStatus: TextView
+    private var connectivityManager: ConnectivityManager? = null
+    private val internetNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = refreshInternetStatus()
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = refreshInternetStatus()
+        override fun onLost(network: Network) = refreshInternetStatus()
+    }
     private lateinit var flash: TextView
     private lateinit var zoomLabel: TextView
     private lateinit var galleryButton: TextView
@@ -120,10 +130,17 @@ class MainActivity : AppCompatActivity() {
         queueButton = action("☷") { showUploadQueue() }.apply {
             contentDescription = "Show video upload queue"
         }
+        internetStatus = label("⚠", 19f).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(235, 65, 55))
+            contentDescription = "No internet connection"
+            visibility = android.view.View.GONE
+        }
         flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Toggle torch" }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(internetStatus, LinearLayout.LayoutParams(dp(32), dp(42)))
         top.addView(flash, LinearLayout.LayoutParams(dp(44), dp(42)))
-        top.addView(queueButton, LinearLayout.LayoutParams(dp(44), dp(42)))
+        top.addView(queueButton, LinearLayout.LayoutParams(dp(54), dp(42)))
         top.addView(drive, LinearLayout.LayoutParams(dp(44), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
@@ -252,6 +269,8 @@ class MainActivity : AppCompatActivity() {
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissions.launch(required)
         updateDriveLabel()
+        observeUploadQueueCount()
+        registerInternetStatus()
         fetchOnlineUiConfig()
     }
 
@@ -332,6 +351,53 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) { status.text = "Google Drive connection cancelled or failed." }
     }
+    private fun observeUploadQueueCount() {
+        WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
+            latestUploadInfos = infos
+            updateQueueCount(infos)
+            if (uploadQueueDialogIsShowing() && !uploadQueueShowDrive) renderUploadQueue(infos)
+        }
+        updateQueueCount(latestUploadInfos)
+    }
+
+    private fun updateQueueCount(infos: List<androidx.work.WorkInfo>) {
+        val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile } ?: emptyList()
+        val active = infos.filter {
+            it.state != androidx.work.WorkInfo.State.SUCCEEDED &&
+                it.state != androidx.work.WorkInfo.State.CANCELLED
+        }
+        val names = active.mapNotNull { info ->
+            info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:")
+        }.toMutableSet()
+        pendingFiles.forEach { names.add(it.name) }
+        val count = names.size
+        queueButton.text = if (count > 0) "☷ $count" else "☷"
+        queueButton.textSize = if (count > 0) 12f else 14f
+        queueButton.contentDescription = if (count > 0) "$count videos waiting or uploading" else "Upload queue is empty"
+    }
+
+    private fun registerInternetStatus() {
+        connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        refreshInternetStatus()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                connectivityManager?.registerDefaultNetworkCallback(internetNetworkCallback)
+            } catch (_: Exception) { refreshInternetStatus() }
+        }
+    }
+
+    private fun refreshInternetStatus() {
+        val cm = connectivityManager ?: return
+        val network = cm.activeNetwork
+        val caps = network?.let { cm.getNetworkCapabilities(it) }
+        val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        runOnUiThread {
+            internetStatus.visibility = if (online) android.view.View.GONE else android.view.View.VISIBLE
+            internetStatus.contentDescription = if (online) "Internet connected" else "No internet connection"
+        }
+    }
+
     private fun updateDriveLabel() {
         val account = GoogleSignIn.getLastSignedInAccount(this)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
@@ -553,17 +619,43 @@ class MainActivity : AppCompatActivity() {
         return "$date   •   ${android.text.format.Formatter.formatShortFileSize(this, file.length())}"
     }
 
+    // Queue entries use the same file silhouette, dimensions, and alignment as uploaded Backup rows.
     private fun addVideoCard(list: LinearLayout, name: String, meta: String, state: String, progress: Int? = null, warning: Boolean = false) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(9), dp(7), dp(9), dp(7))
-            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(245, 246, 248)); setStroke(dp(1), Color.rgb(190, 195, 203)) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
         }
-        card.addView(label(name, 13f).apply { setTextColor(Color.rgb(28, 31, 36)); maxLines = 2 })
-        card.addView(label(meta, 10.5f).apply { setTextColor(Color.rgb(105, 111, 120)); setPadding(0, dp(2), 0, dp(3)) })
-        card.addView(label(state, 11f).apply { setTextColor(if (warning) Color.rgb(180, 55, 45) else Color.rgb(75, 82, 92)) })
-        if (progress != null) card.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; this.progress = progress.coerceIn(0, 100) }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(5) })
-        list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(32), dp(38)))
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, 0, 0)
+        }
+        details.addView(label(name, 13f).apply {
+            setTextColor(Color.rgb(28, 31, 36))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        details.addView(label(meta, 10.5f).apply {
+            setTextColor(Color.rgb(105, 111, 120))
+            setPadding(0, dp(3), 0, 0)
+            maxLines = 1
+        })
+        details.addView(label(state, 11f).apply {
+            setTextColor(if (warning) Color.rgb(180, 55, 45) else Color.rgb(75, 82, 92))
+            setPadding(0, dp(3), 0, 0)
+        })
+        if (progress != null) details.addView(
+            android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                this.progress = progress.coerceIn(0, 100)
+            }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(5) }
+        )
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        list.addView(row, LinearLayout.LayoutParams(-1, -2))
+        list.addView(android.view.View(this).apply {
+            setBackgroundColor(Color.rgb(225, 228, 232))
+        }, LinearLayout.LayoutParams(-1, dp(1)))
     }
 
     private fun addDriveVideoRow(list: LinearLayout, name: String, meta: String, last: Boolean) {
@@ -707,6 +799,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        try { connectivityManager?.unregisterNetworkCallback(internetNetworkCallback) } catch (_: Exception) { }
         handler.removeCallbacksAndMessages(null)
         if (recording != null) {
             continueAfterSegment = false
