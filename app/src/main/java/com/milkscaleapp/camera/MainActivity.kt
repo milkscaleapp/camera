@@ -560,7 +560,8 @@ class MainActivity : AppCompatActivity() {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, java.util.concurrent.TimeUnit.SECONDS)
-            .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).putLong("queuedAt", System.currentTimeMillis()).build())
+            .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build())
+            .addTag("queued_at:" + System.currentTimeMillis())
             .addTag("drive_upload")
             .addTag("upload_file:" + File(filePath).name)
             .build()
@@ -697,7 +698,7 @@ class MainActivity : AppCompatActivity() {
         val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
         val visibleInfos = infos
             .filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
-            .sortedWith(compareBy<androidx.work.WorkInfo> { it.inputData.getLong("queuedAt", Long.MAX_VALUE) }.thenBy { it.id.toString() })
+            .sortedWith(compareBy<androidx.work.WorkInfo> { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id.toString() })
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         if (visibleInfos.isEmpty() && pendingFiles.isEmpty()) {
             list.addView(label("No videos in queue", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(14), dp(4), dp(14)) })
