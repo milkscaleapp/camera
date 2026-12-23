@@ -38,6 +38,21 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "Camera App Build #${{ github.run_number }}" \
             --notes "Signed Camera App APK built from commit $GITHUB_SHA."
+      - name: Publish APK to CDN mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MIRROR_DIR="$(mktemp -d)"
+          cd "$MIRROR_DIR"
+          git init
+          git checkout -b apk-download
+          mkdir -p "build-${{ github.run_number }}"
+          cp "$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-release.apk" "build-${{ github.run_number }}/app-release.apk"
+          printf '%s\n' "${{ github.run_number }}" > latest-build.txt
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publish APK build ${{ github.run_number }}"
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git push --force origin apk-download
       - uses: actions/upload-artifact@v4
         with:
           name: camera-main-release-apk
