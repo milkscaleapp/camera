@@ -564,7 +564,11 @@ class MainActivity : AppCompatActivity() {
             .addTag("drive_upload")
             .addTag("upload_file:" + File(filePath).name)
             .build()
-        WorkManager.getInstance(this).enqueue(request)
+        // Append every new clip to one unique WorkManager chain.
+        // APPEND keeps uploads strictly sequential in the order clips enter the queue.
+        WorkManager.getInstance(this)
+            .beginUniqueWork("drive_upload_fifo_queue", androidx.work.ExistingWorkPolicy.APPEND, request)
+            .enqueue()
     }
     private fun showUploadQueue(showDrive: Boolean = false) {
         val scroll = android.widget.ScrollView(this)
@@ -691,7 +695,9 @@ class MainActivity : AppCompatActivity() {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
         val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
-        val visibleInfos = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
+        val visibleInfos = infos
+            .filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
+            .sortedBy { it.enqueueTime }
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         if (visibleInfos.isEmpty() && pendingFiles.isEmpty()) {
             list.addView(label("No videos in queue", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(14), dp(4), dp(14)) })
