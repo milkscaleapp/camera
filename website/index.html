@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Camera Videos | Public Video Gallery</title>
+<meta name="description" content="Public video gallery. Watch and download published videos.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://milkscaleapp.github.io/camera/">
+<style>
+:root{color-scheme:dark;--bg:#090d14;--panel:#121a26;--muted:#91a0b5;--line:#263246;--accent:#5eead4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:28px 18px 20px;background:linear-gradient(135deg,#12263a,#101522);border-bottom:1px solid var(--line)}
+.wrap{max-width:1100px;margin:auto}h1{margin:0;font-size:clamp(25px,5vw,38px)}header p{color:var(--muted);margin:8px 0 0}
+main{padding:22px 16px 50px}.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+input{flex:1;min-width:210px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;color:white;font:inherit}
+#status{color:var(--muted);font-size:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px;min-width:0}
+.name{font-weight:650;overflow-wrap:anywhere}.meta{font-size:13px;color:var(--muted);margin:7px 0 14px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}a{color:var(--accent);text-decoration:none;border:1px solid #285b59;padding:9px 12px;border-radius:10px;font-size:14px}
+.empty{color:var(--muted);padding:25px 0}footer{border-top:1px solid var(--line);padding:18px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>🎬 Camera Videos</h1><p>Public video gallery · Search, open and download</p></div></header>
+<main class="wrap">
+<div class="tools"><input id="search" type="search" placeholder="वीडियो का नाम खोजें…" aria-label="Search videos"></div>
+<div id="status">GitHub Releases से वीडियो सूची लोड हो रही है…</div>
+<section id="videos" class="grid" aria-live="polite"></section>
+</main>
+<footer>Public videos · Hosted with GitHub Pages</footer>
+<script>
+const owner="milkscaleapp",repo="camera";
+const statusEl=document.getElementById("status"),grid=document.getElementById("videos"),search=document.getElementById("search");
+let videos=[];
+function humanSize(n){if(!n)return "";const u=["B","KB","MB","GB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(i?1:0)+" "+u[i]}
+function render(){
+ const q=search.value.trim().toLowerCase();
+ const list=videos.filter(v=>v.name.toLowerCase().includes(q));
+ grid.replaceChildren();
+ if(!list.length){grid.innerHTML='<div class="empty">इस नाम से कोई वीडियो नहीं मिली।</div>';return}
+ for(const v of list){
+  const card=document.createElement("article");card.className="card";
+  const name=document.createElement("div");name.className="name";name.textContent=v.name;
+  const meta=document.createElement("div");meta.className="meta";meta.textContent=humanSize(v.size)+(v.date?" · "+new Date(v.date).toLocaleDateString("en-IN"):"");
+  const actions=document.createElement("div");actions.className="actions";
+  const watch=document.createElement("a");watch.href=v.url;watch.target="_blank";watch.rel="noopener";watch.textContent="Open video";
+  const down=document.createElement("a");down.href=v.url;down.textContent="Download";down.setAttribute("download",v.name);
+  actions.append(watch,down);card.append(name,meta,actions);grid.append(card);
+ }
+}
+search.addEventListener("input",render);
+(async()=>{
+ try{
+  let page=1,all=[];
+  while(page<=10){
+   const r=await fetch("https://api.github.com/repos/"+owner+"/"+repo+"/releases?per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"}});
+   if(!r.ok)throw new Error("GitHub API: "+r.status);
+   const batch=await r.json();all.push(...batch);if(batch.length<100)break;page++;
+  }
+  videos=all.flatMap(rel=>(rel.assets||[]).filter(a=>/\.(mp4|m4v|mov|webm)$/i.test(a.name)).map(a=>({name:a.name,size:a.size,url:a.browser_download_url,date:a.created_at||rel.created_at})));
+  videos.sort((a,b)=>new Date(b.date)-new Date(a.date));
+  statusEl.textContent=videos.length?videos.length+" सार्वजनिक वीडियो मिलीं":"अभी GitHub Releases में कोई वीडियो उपलब्ध नहीं है।";
+  render();
+ }catch(e){statusEl.textContent="वीडियो सूची लोड नहीं हो सकी। थोड़ी देर बाद पुनः प्रयास करें।";console.error(e)}
+})();
+</script>
+</body></html>
