@@ -362,14 +362,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateQueueCount(infos: List<androidx.work.WorkInfo>) {
         val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile } ?: emptyList()
+        val cancelPrefs = getSharedPreferences("upload_cancellations", MODE_PRIVATE)
         val active = infos.filter {
             it.state != androidx.work.WorkInfo.State.SUCCEEDED &&
-                it.state != androidx.work.WorkInfo.State.CANCELLED
+                it.state != androidx.work.WorkInfo.State.CANCELLED &&
+                !cancelPrefs.getBoolean(it.id.toString(), false)
         }
+        val cancelledNames = infos.filter { cancelPrefs.getBoolean(it.id.toString(), false) }
+            .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }
+            .toSet()
         val names = active.mapNotNull { info ->
             info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:")
         }.toMutableSet()
-        pendingFiles.forEach { names.add(it.name) }
+        pendingFiles.filter { it.name !in cancelledNames }.forEach { names.add(it.name) }
         val count = names.size
         queueButton.text = if (count > 0) "☷ $count" else "☷"
         queueButton.textSize = if (count > 0) 12f else 14f
@@ -619,29 +624,75 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun videoMeta(file: File?): String {
-        if (file == null) return "तारीख/समय उपलब्ध नहीं • आकार उपलब्ध नहीं"
-        val date = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(file.lastModified()))
-        return "$date   •   ${android.text.format.Formatter.formatShortFileSize(this, file.length())}"
+        if (file == null) return "तारीख/समय उपलब्ध नहीं"
+        return java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(file.lastModified()))
     }
 
-    // Queue rows show the upload bar directly; no waiting/retry status text is displayed.
-    private fun addVideoCard(list: LinearLayout, name: String, meta: String, progress: Int = 0) {
+    private fun fileSizeLabel(file: File?): String =
+        if (file == null) "Size unavailable"
+        else android.text.format.Formatter.formatShortFileSize(this, file.length())
+
+    private fun confirmCancelUpload(name: String, workId: java.util.UUID?, file: File?) {
+        AlertDialog.Builder(this)
+            .setTitle("Stop video upload?")
+            .setMessage("Do you want to stop uploading $name?")
+            .setNegativeButton("Keep uploading", null)
+            .setPositiveButton("Stop upload") { _, _ ->
+                if (workId != null) {
+                    getSharedPreferences("upload_cancellations", MODE_PRIVATE).edit()
+                        .putBoolean(workId.toString(), true).apply()
+                } else {
+                    file?.delete()
+                }
+                renderUploadQueue(latestUploadInfos)
+                Toast.makeText(this, "Upload stopped for $name", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    // Tap any queue row to stop only that video's upload; percentage and file size stay visible.
+    private fun addVideoCard(
+        list: LinearLayout,
+        name: String,
+        meta: String,
+        progress: Int = 0,
+        sizeText: String = "Size unavailable",
+        onTap: (() -> Unit)? = null
+    ) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
+            if (onTap != null) {
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setOnClickListener { onTap() }
+            }
         }
         row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(32), dp(38)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, 0, 0)
         }
-        details.addView(label(name, 13f).apply {
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(label(name, 12.5f).apply {
             setTextColor(Color.rgb(28, 31, 36))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(label("$progress% of $sizeText", 10.5f).apply {
+            setTextColor(Color.rgb(76, 83, 94))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            maxLines = 1
+            setPadding(dp(4), 0, 0, 0)
         })
-        details.addView(label(meta, 10.5f).apply {
+        details.addView(heading)
+        details.addView(label(meta, 10f).apply {
             setTextColor(Color.rgb(105, 111, 120))
             setPadding(0, dp(3), 0, 0)
             maxLines = 1
@@ -650,7 +701,7 @@ class MainActivity : AppCompatActivity() {
             android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 this.progress = progress.coerceIn(0, 100)
-            }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(7) }
+            }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(6) }
         )
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -692,8 +743,13 @@ class MainActivity : AppCompatActivity() {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
         val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+        val cancelPrefs = getSharedPreferences("upload_cancellations", MODE_PRIVATE)
         val visibleInfos = infos
-            .filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
+            .filter {
+                it.state != androidx.work.WorkInfo.State.SUCCEEDED &&
+                    it.state != androidx.work.WorkInfo.State.CANCELLED &&
+                    !cancelPrefs.getBoolean(it.id.toString(), false)
+            }
             .sortedWith(compareBy<androidx.work.WorkInfo> { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id.toString() })
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         if (visibleInfos.isEmpty() && pendingFiles.isEmpty()) {
@@ -704,11 +760,19 @@ class MainActivity : AppCompatActivity() {
             val name = info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") ?: "Video file"
             val file = pendingFiles.firstOrNull { it.name == name }
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
-            // Show the actual transfer percentage while active; queued files get an empty bar.
-            addVideoCard(list, name, videoMeta(file), if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else 0)
+            // Show live transfer percentage and total file size together on the right.
+            val shownPercent = if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else 0
+            addVideoCard(
+                list, name, videoMeta(file), shownPercent, fileSizeLabel(file)
+            ) { confirmCancelUpload(name, info.id, file) }
         }
-        pendingFiles.filter { it.name !in knownNames }.forEach { file ->
-            addVideoCard(list, file.name, videoMeta(file), 0)
+        val cancelledNames = infos.filter { cancelPrefs.getBoolean(it.id.toString(), false) }
+            .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }
+            .toSet()
+        pendingFiles.filter { it.name !in knownNames && it.name !in cancelledNames }.forEach { file ->
+            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file)) {
+                confirmCancelUpload(file.name, null, file)
+            }
         }
     }
 
