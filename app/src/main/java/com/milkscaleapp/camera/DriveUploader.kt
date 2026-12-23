@@ -18,13 +18,22 @@ import java.net.URLEncoder
 
 data class DriveVideoFile(val id: String, val name: String, val size: String?, val modifiedTime: String?)
 
+class UploadCancelledException : Exception("Upload cancelled by user")
+
 object DriveUploader {
     private const val TAG = "DriveUploader"
     private const val FOLDER_NAME = "Camera app videos"
     private const val MIME_FOLDER = "application/vnd.google-apps.folder"
     private const val DRIVE_SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file"
 
-    fun upload(context: Context, file: File, accountName: String, onProgress: (Int) -> Unit = {}): Boolean {
+    fun upload(
+        context: Context,
+        file: File,
+        accountName: String,
+        onProgress: (Int) -> Unit = {},
+        shouldCancel: () -> Boolean = { false }
+    ): Boolean {
+        if (shouldCancel()) throw UploadCancelledException()
         if (!file.exists() || file.length() == 0L) throw IOException("Video file missing or empty")
         if (!isOnline(context)) throw IOException("No internet connection")
         val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
@@ -71,6 +80,7 @@ object DriveUploader {
                     // Buffered 1 MiB blocks avoid a large allocation and keep transfer streaming.
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
+                        if (shouldCancel()) throw UploadCancelledException()
                         val count = input.read(buffer)
                         if (count < 0) break
                         out.write(buffer, 0, count)
@@ -84,6 +94,7 @@ object DriveUploader {
                     out.flush()
                 }
             }
+            if (shouldCancel()) throw UploadCancelledException()
             val code = put.responseCode
             val body = responseBody(put)
             if (code !in 200..299) {
