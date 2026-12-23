@@ -9,6 +9,8 @@ import com.google.android.gms.auth.GoogleAuthUtil
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -64,9 +66,10 @@ object DriveUploader {
             put.setFixedLengthStreamingMode(file.length())
             var sent = 0L
             var lastPercent = -1
-            put.outputStream.use { out ->
-                file.inputStream().use { input ->
-                    val buffer = ByteArray(4 * 1024 * 1024)
+            BufferedOutputStream(put.outputStream, 1024 * 1024).use { out ->
+                BufferedInputStream(file.inputStream(), 1024 * 1024).use { input ->
+                    // Buffered 1 MiB blocks avoid a large allocation and keep transfer streaming.
+                    val buffer = ByteArray(1024 * 1024)
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
@@ -78,8 +81,8 @@ object DriveUploader {
                             onProgress(percent)
                         }
                     }
+                    out.flush()
                 }
-                out.flush()
             }
             val code = put.responseCode
             val body = responseBody(put)
