@@ -567,7 +567,7 @@ class MainActivity : AppCompatActivity() {
         // Append every new clip to one unique WorkManager chain.
         // APPEND keeps uploads strictly sequential in the order clips enter the queue.
         WorkManager.getInstance(this)
-            .beginUniqueWork("drive_upload_fifo_queue", androidx.work.ExistingWorkPolicy.APPEND, request)
+            .beginUniqueWork("drive_upload_fifo_queue", androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request)
             .enqueue()
     }
     private fun showUploadQueue(showDrive: Boolean = false) {
@@ -708,10 +708,10 @@ class MainActivity : AppCompatActivity() {
             val file = pendingFiles.firstOrNull { it.name == name }
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
             val stateText = when (info.state) {
-                androidx.work.WorkInfo.State.ENQUEUED -> "कतार में • अपलोड शुरू होने का इंतजार"
+                androidx.work.WorkInfo.State.ENQUEUED -> if (info.runAttemptCount > 0) "अपलोड दोबारा शुरू करने की कोशिश • प्रयास ${info.runAttemptCount}" else "कतार में • अपनी बारी का इंतजार"
                 androidx.work.WorkInfo.State.RUNNING -> "Uploading • $percent%"
                 androidx.work.WorkInfo.State.FAILED -> "अपलोड विफल • फिर से प्रयास होगा"
-                androidx.work.WorkInfo.State.BLOCKED -> "कतार में रुकी हुई"
+                androidx.work.WorkInfo.State.BLOCKED -> "पहली वीडियो पूरी होने के बाद अपलोड होगा"
                 else -> "अपलोड की प्रतीक्षा"
             }
             addVideoCard(list, name, videoMeta(file), stateText, if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else null, info.state == androidx.work.WorkInfo.State.FAILED)
