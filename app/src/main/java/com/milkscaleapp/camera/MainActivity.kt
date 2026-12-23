@@ -43,6 +43,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -563,6 +564,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun enqueueUpload(filePath: String, email: String) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
+            // Ask Android to start each finalized clip promptly, even while the next clip records.
+            // If expedited quota is unavailable, WorkManager safely falls back to normal scheduling.
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, java.util.concurrent.TimeUnit.SECONDS)
             .setInputData(Data.Builder().putString("filePath", filePath).putString("account", email).build())
