@@ -56,7 +56,7 @@ const gate=document.getElementById("gate"),login=document.getElementById("login"
 const config=window.VIDEO_SITE_CONFIG||{};
 async function digest(text){const bytes=new TextEncoder().encode(text);const hash=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(hash)).map(x=>x.toString(16).padStart(2,"0")).join("")}
 function unlock(){gate.style.display="none";loadVideos()}
-if(sessionStorage.getItem("video-library-unlocked")==="yes"){unlock()}
+const alreadyUnlocked=sessionStorage.getItem("video-library-unlocked")==="yes";if(alreadyUnlocked){gate.style.display="none"}
 login.addEventListener("submit",async e=>{
  e.preventDefault();
  if(!config.passwordHash){errorEl.textContent="अभी पासवर्ड सेट नहीं हुआ है। GitHub में VIDEO_SITE_PASSWORD Secret जोड़ना होगा।";return}
@@ -66,6 +66,7 @@ login.addEventListener("submit",async e=>{
 });
 const owner="milkscaleapp",repo="camera",statusEl=document.getElementById("status"),grid=document.getElementById("videos"),search=document.getElementById("search");
 let videos=[];
+if(alreadyUnlocked){loadVideos()}
 function humanSize(n){if(!n)return "";const u=["B","KB","MB","GB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(i?1:0)+" "+u[i]}
 function render(){
  const q=search.value.trim().toLowerCase(),list=videos.filter(v=>v.name.toLowerCase().includes(q));grid.replaceChildren();
