@@ -1,4 +1,4 @@
-name: Deploy public video website
+name: Deploy private-by-convenience video website
 on:
   push:
     branches: [main]
@@ -21,7 +21,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare password check
+        env:
+          VIDEO_SITE_PASSWORD: ${{ secrets.VIDEO_SITE_PASSWORD }}
+        run: |
+          mkdir -p website
+          if [ -n "$VIDEO_SITE_PASSWORD" ]; then
+            HASH="$(printf '%s' "$VIDEO_SITE_PASSWORD" | sha256sum | cut -d ' ' -f 1)"
+          else
+            HASH=""
+          fi
+          printf 'window.VIDEO_SITE_CONFIG = { passwordHash: "%s" };\n' "$HASH" > website/password-config.js
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: website
