@@ -3,103 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Camera Videos</title>
-<meta name="description" content="Personal video library">
+<meta name="theme-color" content="#080d15">
+<title>Camera</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;--bg:#080d15;--panel:#121b29;--muted:#9aabc0;--line:#27364a;--accent:#55e4d0;--blue:#6ca8ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
-header{padding:24px 17px 19px;background:linear-gradient(135deg,#142d43,#101522);border-bottom:1px solid var(--line)}
-.wrap{max-width:1100px;margin:auto}h1{margin:0;font-size:clamp(25px,5vw,36px)}header p{color:var(--muted);margin:7px 0 0}
-main{padding:20px 15px 45px}.tools{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 15px}
-input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;color:white;font:inherit;outline:none}
-input:focus{border-color:var(--accent)}button,.link{border:1px solid #28615e;background:#102a2b;color:var(--accent);padding:10px 13px;border-radius:10px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
-#status{color:var(--muted);font-size:14px;margin:12px 0 16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:13px;min-width:0}
-.name{font-weight:650;overflow-wrap:anywhere}.meta{font-size:13px;color:var(--muted);margin:6px 0 12px}
-video{display:block;width:100%;max-height:240px;aspect-ratio:16/9;background:#030609;border-radius:11px;object-fit:contain;margin:0 0 12px}
-.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
-.empty{color:var(--muted);padding:24px 0}
+:root{color-scheme:dark;--bg:#080d15;--panel:#121b29;--muted:#9aabc0;--line:#27364a;--accent:#55e4d0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f4f7fb;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+header{position:sticky;top:0;z-index:3;padding:12px 14px;background:#0c1420ed;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
+.wrap{max-width:850px;margin:auto}
+.toolbar{display:flex;align-items:center;gap:9px}
+.iconbtn,.filter{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--accent);cursor:pointer}
+.iconbtn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#search{display:none;min-width:0;flex:1;height:44px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 13px;color:white;font:inherit;outline:none}
+#search.show{display:block}
+.filter{position:relative;overflow:hidden}
+.filter select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+main{padding:15px 12px 40px}
+#status{height:4px;width:100%;margin:0 0 12px;background:transparent;border-radius:9px;overflow:hidden}
+#status.loading{background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:200% 100%;animation:load 1.2s linear infinite}
+@keyframes load{to{background-position:-200% 0}}
+#videos{display:flex;flex-direction:column;gap:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:11px;min-width:0}
+video{display:block;width:100%;max-height:72vh;aspect-ratio:16/9;background:#020509;border-radius:11px;object-fit:contain;margin:0 0 10px}
+.name{font-weight:650;overflow-wrap:anywhere;font-size:15px}
+.meta{font-size:12px;color:var(--muted);margin:4px 0 10px}
+.actions{display:flex;justify-content:flex-end;gap:8px}
+.actions button{width:42px;height:40px;display:grid;place-items:center;border:1px solid var(--line);border-radius:11px;background:#0d1724;color:var(--accent);cursor:pointer}
+.actions svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.empty{min-height:100px}
 #gate{position:fixed;inset:0;z-index:10;background:radial-gradient(ellipse at top,#18324b,#080d15 65%);display:grid;place-items:center;padding:20px}
-.gatebox{width:min(100%,390px);background:#111b29;border:1px solid #2a3b51;border-radius:20px;padding:25px;box-shadow:0 20px 70px #0008}
-.gateicon{font-size:40px;margin-bottom:12px}.gatebox h2{margin:0 0 7px;font-size:24px}.gatebox p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 18px}
-.gatebox input{margin-bottom:12px}.gatebox button{width:100%;padding:13px;font-size:15px;background:#123b3a}
-#error{min-height:20px;color:#ff9c9c;font-size:13px;margin-top:9px}
-footer{border-top:1px solid var(--line);padding:17px;color:var(--muted);font-size:12px;text-align:center}
+.gatebox{width:min(100%,390px);background:#111b29;border:1px solid #2a3b51;border-radius:20px;padding:24px}
+.gatebox input{width:100%;height:48px;margin-bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 13px;color:white;font:inherit}
+.gatebox button{width:100%;height:48px;border:1px solid #28615e;border-radius:12px;background:#123b3a;color:var(--accent);font-size:20px}
+#error{min-height:18px;color:#ff9c9c;font-size:12px;margin-top:8px}
+@media(min-width:600px){main{padding-top:20px}.card{padding:14px}}
 </style>
 <script src="./password-config.js"></script>
 </head>
 <body>
 <section id="gate">
  <div class="gatebox">
-  <div class="gateicon">🎬</div>
-  <h2>My Video Library</h2>
-  <p>वीडियो देखने के लिए अपना पासवर्ड डालें।</p>
   <form id="login">
-   <input id="password" type="password" placeholder="पासवर्ड" autocomplete="current-password" required>
-   <button type="submit">खोलें</button>
+   <input id="password" type="password" aria-label="Password" placeholder="••••••••" autocomplete="current-password" required>
+   <button type="submit" aria-label="Unlock" title="Unlock">🔓</button>
   </form>
   <div id="error" role="status"></div>
  </div>
 </section>
-<header><div class="wrap"><h1>🎬 My Videos</h1><p>तुम्हारी अपलोड की हुई सभी वीडियो एक जगह</p></div></header>
+<header><div class="wrap toolbar">
+ <button class="iconbtn" id="searchToggle" aria-label="Search" title="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+ <input id="search" type="search" aria-label="Search videos" autocomplete="off">
+ <div class="filter" title="Filter" aria-label="Filter">
+  <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5z"/></svg>
+  <select id="dateFilter" aria-label="Date filter">
+   <option value="all">All</option><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="10">Last 10 Days</option><option value="30">Last 1 Month</option><option value="365">Last 1 Year</option>
+  </select>
+ </div>
+</div></header>
 <main class="wrap">
- <div class="tools"><input id="search" type="search" placeholder="वीडियो का नाम खोजें…" aria-label="वीडियो खोजें"></div>
- <div id="status">GitHub से वीडियो सूची लोड हो रही है…</div>
- <section id="videos" class="grid" aria-live="polite"></section>
+ <div id="status" class="loading" aria-label="Loading"></div>
+ <section id="videos" aria-live="polite"></section>
 </main>
-<footer>Personal video library · GitHub Pages + GitHub Releases</footer>
 <script>
 const gate=document.getElementById("gate"),login=document.getElementById("login"),password=document.getElementById("password"),errorEl=document.getElementById("error");
 const config=window.VIDEO_SITE_CONFIG||{};
 async function digest(text){const bytes=new TextEncoder().encode(text);const hash=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(hash)).map(x=>x.toString(16).padStart(2,"0")).join("")}
 function unlock(){gate.style.display="none";loadVideos()}
-const alreadyUnlocked=sessionStorage.getItem("video-library-unlocked")==="yes";if(alreadyUnlocked){gate.style.display="none"}
-login.addEventListener("submit",async e=>{
- e.preventDefault();
- if(!config.passwordHash){errorEl.textContent="अभी पासवर्ड सेट नहीं हुआ है। GitHub में VIDEO_SITE_PASSWORD Secret जोड़ना होगा।";return}
- const entered=await digest(password.value);
- if(entered===config.passwordHash){sessionStorage.setItem("video-library-unlocked","yes");unlock()}
- else{errorEl.textContent="गलत पासवर्ड। दोबारा कोशिश करें।";password.select()}
-});
-const owner="milkscaleapp",repo="camera",statusEl=document.getElementById("status"),grid=document.getElementById("videos"),search=document.getElementById("search");
+const alreadyUnlocked=sessionStorage.getItem("video-library-unlocked")==="yes";if(alreadyUnlocked)gate.style.display="none";
+login.addEventListener("submit",async e=>{e.preventDefault();if(!config.passwordHash){errorEl.textContent="";return}const entered=await digest(password.value);if(entered===config.passwordHash){sessionStorage.setItem("video-library-unlocked","yes");unlock()}else{errorEl.textContent="गलत पासवर्ड";password.select()}});
+const owner="milkscaleapp",repo="camera",statusEl=document.getElementById("status"),grid=document.getElementById("videos"),search=document.getElementById("search"),dateFilter=document.getElementById("dateFilter");
 let videos=[];
-if(alreadyUnlocked){loadVideos()}
+if(alreadyUnlocked)loadVideos();
+const icons={
+share:'<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 9 6.6 4.4"/></svg>',
+full:'<svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>',
+download:'<svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>'
+};
 function humanSize(n){if(!n)return "";const u=["B","KB","MB","GB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(i?1:0)+" "+u[i]}
+function filteredVideos(){
+ const q=search.value.trim().toLowerCase(),f=dateFilter.value,now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate()),yesterday=new Date(start);yesterday.setDate(yesterday.getDate()-1);
+ return videos.filter(v=>{
+  if(q&&!v.name.toLowerCase().includes(q))return false;
+  const d=new Date(v.date);if(!v.date||Number.isNaN(d.getTime()))return f==="all";
+  if(f==="today")return d>=start;
+  if(f==="yesterday")return d>=yesterday&&d<start;
+  if(f==="10"||f==="30"||f==="365"){const from=new Date(now);from.setDate(from.getDate()-Number(f));return d>=from}
+  return true;
+ });
+}
+function makeButton(label,svg,fn){const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",label);b.title=label;b.innerHTML=svg;b.addEventListener("click",fn);return b}
 function render(){
- const q=search.value.trim().toLowerCase(),list=videos.filter(v=>v.name.toLowerCase().includes(q));grid.replaceChildren();
- if(!list.length){const empty=document.createElement("div");empty.className="empty";empty.textContent=videos.length?"इस नाम से कोई वीडियो नहीं मिली।":"अभी GitHub Releases में कोई वीडियो नहीं है।";grid.append(empty);return}
+ const list=filteredVideos();grid.replaceChildren();
  for(const v of list){
   const card=document.createElement("article");card.className="card";
   const player=document.createElement("video");player.controls=true;player.playsInline=true;player.preload="metadata";player.src=v.url;
+  player.addEventListener("dblclick",()=>toggleFullscreen(player));
   const name=document.createElement("div");name.className="name";name.textContent=v.name;
   const meta=document.createElement("div");meta.className="meta";meta.textContent=humanSize(v.size)+(v.date?" · "+new Date(v.date).toLocaleDateString("en-IN"):"");
   const actions=document.createElement("div");actions.className="actions";
-  const copy=document.createElement("button");copy.textContent="लिंक कॉपी";copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(v.url);copy.textContent="कॉपी हो गया";setTimeout(()=>copy.textContent="लिंक कॉपी",1600)}catch{window.prompt("वीडियो लिंक कॉपी करें",v.url)}});
-  const open=document.createElement("a");open.className="link";open.href=v.url;open.target="_blank";open.rel="noopener";open.textContent="सीधा लिंक";
-  const down=document.createElement("a");down.className="link";down.href=v.url;down.download=v.name;down.textContent="डाउनलोड";
-  actions.append(copy,open,down);card.append(player,name,meta,actions);grid.append(card);
+  actions.append(
+   makeButton("Share",icons.share,async()=>{try{if(navigator.share)await navigator.share({title:v.name,url:v.url});else{await navigator.clipboard.writeText(v.url);}}catch(e){if(e.name!=="AbortError")window.prompt("Copy video link",v.url)}}),
+   makeButton("Full screen",icons.full,()=>toggleFullscreen(player)),
+   makeButton("Download",icons.download,()=>{const a=document.createElement("a");a.href=v.url;a.target="_blank";a.rel="noopener";a.download=v.name;document.body.append(a);a.click();a.remove()})
+  );
+  card.append(player,name,meta,actions);grid.append(card);
  }
 }
-search.addEventListener("input",render);
+function toggleFullscreen(v){if(document.fullscreenElement){document.exitFullscreen?.()}else if(v.requestFullscreen){v.requestFullscreen().catch(()=>{if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()})}else if(v.webkitEnterFullscreen){v.webkitEnterFullscreen()}}
+search.addEventListener("input",render);dateFilter.addEventListener("change",render);
+document.getElementById("searchToggle").addEventListener("click",()=>{search.classList.toggle("show");if(search.classList.contains("show"))search.focus();else{search.value="";render()}});
 async function loadVideos(){
+ statusEl.classList.add("loading");
  try{
   let page=1,all=[];
-  while(page<=10){
-   const r=await fetch("https://api.github.com/repos/"+owner+"/"+repo+"/releases?per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"}});
-   if(!r.ok)throw new Error("GitHub API "+r.status);
-   const batch=await r.json();all.push(...batch);if(batch.length<100)break;page++;
-  }
+  while(page<=10){const r=await fetch("https://api.github.com/repos/"+owner+"/"+repo+"/releases?per_page=100&page="+page,{headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw new Error("GitHub API "+r.status);const batch=await r.json();all.push(...batch);if(batch.length<100)break;page++}
   videos=all.flatMap(rel=>(rel.assets||[]).filter(a=>/\.(mp4|m4v|mov|webm)$/i.test(a.name)).map(a=>({name:a.name,size:a.size,url:a.browser_download_url,date:a.created_at||rel.created_at})));
-  videos.sort((a,b)=>new Date(b.date)-new Date(a.date));
-  statusEl.textContent=videos.length?videos.length+" वीडियो मिलीं":"अभी कोई वीडियो अपलोड नहीं हुई है।";
-  render();
- }catch(e){statusEl.textContent="वीडियो सूची लोड नहीं हो सकी। इंटरनेट कनेक्शन जाँचें।";console.error(e)}
+  videos.sort((a,b)=>new Date(b.date)-new Date(a.date));statusEl.classList.remove("loading");render();
+ }catch(e){statusEl.classList.remove("loading");console.error(e)}
 }
 </script>
 </body></html>
-<!-- Redeploy trigger: refresh GitHub Pages deployment -->
-
-<!-- Pages redeploy after switching source to GitHub Actions -->
