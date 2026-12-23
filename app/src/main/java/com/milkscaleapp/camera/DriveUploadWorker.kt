@@ -20,11 +20,15 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val filePath = inputData.getString("filePath") ?: return Result.failure()
-        val account = inputData.getString("account") ?: return Result.failure()
+        val account = inputData.getString("account").orEmpty()
         val clip = File(filePath)
         val cancelPrefs = applicationContext.getSharedPreferences("upload_cancellations", Context.MODE_PRIVATE)
+        val stagePrefs = applicationContext.getSharedPreferences("upload_stages", Context.MODE_PRIVATE)
+        val driveKey = "drive_${clip.name}"
+        val githubKey = "github_${clip.name}"
         if (cancelPrefs.getBoolean(id.toString(), false)) {
             clip.delete()
+            stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
             cancelPrefs.edit().remove(id.toString()).apply()
             return Result.success()
         }
@@ -33,36 +37,56 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             return Result.failure()
         }
         return try {
-            // Run as a data-sync foreground worker so large clips keep uploading reliably
-            // while the camera records the next segment or the app is not on screen.
             setForeground(foregroundInfo(0))
-            val ok = DriveUploader.upload(
-                applicationContext, clip, account,
-                onProgress = { percent ->
-                    setProgressAsync(Data.Builder().putInt("progress", percent).build())
-                    notifyProgress(percent)
-                },
-                shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) }
-            )
-            if (ok) {
-                if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
-                val prefs = applicationContext.getSharedPreferences("upload_counts", Context.MODE_PRIVATE)
-                prefs.edit().putInt("uploaded", prefs.getInt("uploaded", 0) + 1).apply()
-                Result.success()
-            } else {
-                Log.e("DriveUploadWorker", "DriveUploader returned false for $filePath")
-                Result.retry()
+            val githubToken = GitHubTokenStore.get(applicationContext)
+            if (account.isBlank() && githubToken.isNullOrBlank()) {
+                throw IOException("Connect Google Drive or GitHub before uploading videos")
             }
+
+            if (account.isNotBlank() && !stagePrefs.getBoolean(driveKey, false)) {
+                val ok = DriveUploader.upload(
+                    applicationContext, clip, account,
+                    onProgress = { percent ->
+                        val shown = if (githubToken.isNullOrBlank()) percent else percent / 2
+                        setProgressAsync(Data.Builder().putInt("progress", shown).build())
+                        notifyProgress(shown)
+                    },
+                    shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) }
+                )
+                if (!ok) throw IOException("Google Drive upload did not complete")
+                stagePrefs.edit().putBoolean(driveKey, true).apply()
+            }
+
+            if (!githubToken.isNullOrBlank() && !stagePrefs.getBoolean(githubKey, false)) {
+                if (cancelPrefs.getBoolean(id.toString(), false)) throw UploadCancelledException()
+                GitHubReleaseUploader.upload(
+                    clip, githubToken,
+                    onProgress = { percent ->
+                        val shown = if (account.isBlank()) percent else 50 + percent / 2
+                        setProgressAsync(Data.Builder().putInt("progress", shown).build())
+                        notifyProgress(shown)
+                    },
+                    shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) }
+                )
+                stagePrefs.edit().putBoolean(githubKey, true).apply()
+            }
+
+            if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
+            stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
+            val prefs = applicationContext.getSharedPreferences("upload_counts", Context.MODE_PRIVATE)
+            prefs.edit().putInt("uploaded", prefs.getInt("uploaded", 0) + 1).apply()
+            Result.success()
         } catch (e: UploadCancelledException) {
             Log.i("DriveUploadWorker", "Upload cancelled by user: $filePath")
             clip.delete()
+            stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
             cancelPrefs.edit().remove(id.toString()).apply()
             Result.success()
         } catch (e: GoogleAuthException) {
             Log.e("DriveUploadWorker", "Google authorization failed; will retry", e)
             Result.retry()
         } catch (e: IOException) {
-            Log.e("DriveUploadWorker", "Network or Drive upload failed; will retry", e)
+            Log.e("DriveUploadWorker", "Upload failed; will retry", e)
             Result.retry()
         } catch (e: Exception) {
             Log.e("DriveUploadWorker", "Unexpected upload failure; will retry", e)
@@ -74,13 +98,13 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Drive video uploads", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "Video uploads", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val icon = applicationContext.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.stat_sys_upload
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(icon)
-            .setContentTitle("Uploading video to Google Drive")
+            .setContentTitle("Uploading video")
             .setContentText("$percent% uploaded")
             .setProgress(100, percent.coerceIn(0, 100), false)
             .setOngoing(true)
@@ -100,7 +124,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 
     companion object {
-        private const val CHANNEL_ID = "drive_video_uploads"
+        private const val CHANNEL_ID = "camera_video_uploads"
         private const val NOTIFICATION_ID = 7401
     }
 }
