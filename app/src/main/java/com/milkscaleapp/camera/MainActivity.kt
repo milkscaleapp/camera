@@ -624,8 +624,8 @@ class MainActivity : AppCompatActivity() {
         return "$date   •   ${android.text.format.Formatter.formatShortFileSize(this, file.length())}"
     }
 
-    // Queue entries use the same file silhouette, dimensions, and alignment as uploaded Backup rows.
-    private fun addVideoCard(list: LinearLayout, name: String, meta: String, state: String, progress: Int? = null, warning: Boolean = false) {
+    // Queue rows show the upload bar directly; no waiting/retry status text is displayed.
+    private fun addVideoCard(list: LinearLayout, name: String, meta: String, progress: Int = 0) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -646,15 +646,11 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(3), 0, 0)
             maxLines = 1
         })
-        details.addView(label(state, 11f).apply {
-            setTextColor(if (warning) Color.rgb(180, 55, 45) else Color.rgb(75, 82, 92))
-            setPadding(0, dp(3), 0, 0)
-        })
-        if (progress != null) details.addView(
+        details.addView(
             android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 this.progress = progress.coerceIn(0, 100)
-            }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(5) }
+            }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(7) }
         )
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -708,16 +704,12 @@ class MainActivity : AppCompatActivity() {
             val name = info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") ?: "Video file"
             val file = pendingFiles.firstOrNull { it.name == name }
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
-            val stateText = when (info.state) {
-                androidx.work.WorkInfo.State.ENQUEUED -> if (info.runAttemptCount > 0) "अपलोड दोबारा शुरू करने की कोशिश • प्रयास ${info.runAttemptCount}" else "कतार में • अपनी बारी का इंतजार"
-                androidx.work.WorkInfo.State.RUNNING -> "Uploading • $percent%"
-                androidx.work.WorkInfo.State.FAILED -> "अपलोड विफल • फिर से प्रयास होगा"
-                androidx.work.WorkInfo.State.BLOCKED -> "पहली वीडियो पूरी होने के बाद अपलोड होगा"
-                else -> "अपलोड की प्रतीक्षा"
-            }
-            addVideoCard(list, name, videoMeta(file), stateText, if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else null, info.state == androidx.work.WorkInfo.State.FAILED)
+            // Show the actual transfer percentage while active; queued files get an empty bar.
+            addVideoCard(list, name, videoMeta(file), if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else 0)
         }
-        pendingFiles.filter { it.name !in knownNames }.forEach { file -> addVideoCard(list, file.name, videoMeta(file), "कतार में • इंटरनेट/अपलोड शुरू होने का इंतजार", 0) }
+        pendingFiles.filter { it.name !in knownNames }.forEach { file ->
+            addVideoCard(list, file.name, videoMeta(file), 0)
+        }
     }
 
     private var driveSkeleton: ShimmerSkeletonView? = null
@@ -882,8 +874,10 @@ class MainActivity : AppCompatActivity() {
                 val top = dp(10).toFloat() + i * rowHeight
                 canvas.drawRoundRect(left, top, left + icon, top + dp(38), dp(6).toFloat(), dp(6).toFloat(), paint)
                 val textLeft = left + icon + dp(12)
-                canvas.drawRoundRect(textLeft, top + dp(10), width - dp(18).toFloat(), top + dp(23), dp(5).toFloat(), dp(5).toFloat(), paint)
-                canvas.drawRoundRect(textLeft, top + dp(34), textLeft + (width - textLeft) * 0.62f, top + dp(44), dp(5).toFloat(), dp(5).toFloat(), paint)
+                val textWidth = (width - dp(18).toFloat() - textLeft).coerceAtLeast(dp(20).toFloat())
+                // Short first line and a slightly longer second line, like a compact file title skeleton.
+                canvas.drawRoundRect(textLeft, top + dp(10), textLeft + textWidth * 0.40f, top + dp(23), dp(5).toFloat(), dp(5).toFloat(), paint)
+                canvas.drawRoundRect(textLeft, top + dp(34), textLeft + textWidth * 0.50f, top + dp(44), dp(5).toFloat(), dp(5).toFloat(), paint)
                 if (i < 3) {
                     paint.shader = null
                     paint.color = Color.rgb(238, 240, 243)
