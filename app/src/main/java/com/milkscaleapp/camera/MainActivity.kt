@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var record: TextView
     private lateinit var drive: TextView
+    private lateinit var github: TextView
     private lateinit var queueButton: TextView
     private lateinit var internetStatus: TextView
     private var connectivityManager: ConnectivityManager? = null
@@ -131,6 +132,9 @@ class MainActivity : AppCompatActivity() {
         queueButton = action("☷") { showUploadQueue() }.apply {
             contentDescription = "Show video upload queue"
         }
+        github = action("GH") { showGitHubConnection() }.apply {
+            contentDescription = "Connect GitHub video backup"
+        }
         internetStatus = label("⚠", 19f).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(235, 65, 55))
@@ -141,8 +145,9 @@ class MainActivity : AppCompatActivity() {
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(internetStatus, LinearLayout.LayoutParams(dp(32), dp(42)))
         top.addView(flash, LinearLayout.LayoutParams(dp(44), dp(42)))
-        top.addView(queueButton, LinearLayout.LayoutParams(dp(54), dp(42)))
-        top.addView(drive, LinearLayout.LayoutParams(dp(44), dp(42)))
+        top.addView(queueButton, LinearLayout.LayoutParams(dp(48), dp(42)))
+        top.addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
+        top.addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -270,6 +275,7 @@ class MainActivity : AppCompatActivity() {
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissions.launch(required)
         updateDriveLabel()
+        updateGitHubLabel()
         observeUploadQueueCount()
         registerInternetStatus()
         fetchOnlineUiConfig()
@@ -333,6 +339,82 @@ class MainActivity : AppCompatActivity() {
         if (!c.cameraInfo.hasFlashUnit()) Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show()
         else { torch = !torch; c.cameraControl.enableTorch(torch); flash.text = if (torch) "ϟ✓" else "ϟ" }
     }
+
+    private fun updateGitHubLabel() {
+        if (::github.isInitialized) {
+            val connected = !GitHubTokenStore.get(this).isNullOrBlank()
+            github.text = if (connected) "✓" else "GH"
+            github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
+        }
+    }
+
+    private fun showGitHubConnection() {
+        if (!GitHubTokenStore.get(this).isNullOrBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle("GitHub video backup")
+                .setMessage("GitHub connected hai. Token badal sakte ho ya connection hata sakte ho.")
+                .setPositiveButton("Change token") { _, _ -> promptGitHubToken() }
+                .setNeutralButton("Disconnect") { _, _ ->
+                    GitHubTokenStore.clear(this)
+                    updateGitHubLabel()
+                    Toast.makeText(this, "GitHub disconnected", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        } else {
+            promptGitHubToken()
+        }
+    }
+
+    private fun promptGitHubToken() {
+        val field = android.widget.EditText(this).apply {
+            hint = "github_pat_…"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Connect GitHub")
+            .setMessage("Fine-grained token banao: sirf milkscaleapp/camera repository select karo aur Contents permission Read and write rakho. Token sirf phone me encrypted rahega.")
+            .setView(box)
+            .setPositiveButton("Connect", null)
+            .setNeutralButton("Create token") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new")))
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val token = field.text.toString().trim()
+                if (token.isBlank()) {
+                    field.error = "GitHub token required"
+                    return@setOnClickListener
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                Thread {
+                    val valid = try { GitHubReleaseUploader.validateToken(token) } catch (_: Exception) { false }
+                    runOnUiThread {
+                        if (valid) {
+                            GitHubTokenStore.save(this, token)
+                            updateGitHubLabel()
+                            dialog.dismiss()
+                            Toast.makeText(this, "GitHub connected. New videos will upload to GitHub Releases.", Toast.LENGTH_LONG).show()
+                            if (video != null && recording == null) startSegment()
+                        } else {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            field.error = "Token invalid or camera repository access missing"
+                        }
+                    }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
+
     private fun connectDrive() {
         val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestScopes(scope).build()
         startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
@@ -431,10 +513,12 @@ class MainActivity : AppCompatActivity() {
                 torch = false
                 updateZoomLabel()
                 val account = GoogleSignIn.getLastSignedInAccount(this)
-                if (account?.email != null && GoogleSignIn.hasPermissions(account, scope) && recording == null) {
+                val driveReady = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
+                val githubReady = !GitHubTokenStore.get(this).isNullOrBlank()
+                if ((driveReady || githubReady) && recording == null) {
                     startSegment()
                 } else {
-                    status.text = "Connect Google Drive to start recording automatically"
+                    status.text = "Connect Google Drive or GitHub to start recording"
                 }
             } catch (_: Exception) { status.text = "Camera could not start. Check permissions." }
         }, executor)
@@ -443,8 +527,10 @@ class MainActivity : AppCompatActivity() {
     private fun startSegment() {
         appLeaving = false
         val account = GoogleSignIn.getLastSignedInAccount(this)
-        if (account?.email == null || !GoogleSignIn.hasPermissions(account, scope)) {
-            status.text = "Connect Google Drive before recording."; return
+        val driveReady = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
+        val githubReady = !GitHubTokenStore.get(this).isNullOrBlank()
+        if (!driveReady && !githubReady) {
+            status.text = "Connect Google Drive or GitHub before recording."; return
         }
         val capture = video ?: run { status.text = "Camera is starting…"; return }
         segmentNumber++
@@ -482,7 +568,7 @@ class MainActivity : AppCompatActivity() {
                         val localSaved = saveToDocuments(clipFile)
                         val uploadCopy = persistForUpload(clipFile)
                         if (uploadCopy != null) {
-                            enqueueUpload(uploadCopy.absolutePath, account.email!!)
+                            enqueueUpload(uploadCopy.absolutePath, account?.email.orEmpty())
                             clipFile.delete()
                         }
                         val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
