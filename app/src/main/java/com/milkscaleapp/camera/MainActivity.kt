@@ -689,7 +689,7 @@ class MainActivity : AppCompatActivity() {
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork(
             "offline_video_sync",
-            androidx.work.ExistingWorkPolicy.KEEP,
+            androidx.work.ExistingWorkPolicy.REPLACE,
             request
         )
     }
@@ -749,7 +749,7 @@ class MainActivity : AppCompatActivity() {
             val total = data.getInt("total", 0)
             val message = when (active.state) {
                 androidx.work.WorkInfo.State.RUNNING -> if (current.isBlank()) "Updating offline library" else "$current  •  $percent%"
-                else -> "Waiting for Wi-Fi connection"
+                else -> "Waiting for internet connection"
             }
             list.addView(label(message, 12f).apply {
                 setTextColor(Color.rgb(35, 42, 52))
