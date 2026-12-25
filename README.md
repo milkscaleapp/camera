@@ -1,11 +1,9 @@
-# Camera
+# Camera App
 
-Personal safety camera app prototype.
+Android camera application.
 
-## Planned features
-- Transparent recording with a visible recording indicator and stop control
-- 5-minute video segments
-- Local queue and private Telegram upload
-- No account or Firebase
+## Build
+Pushes to `main` automatically build a signed release APK. The APK is published in GitHub Releases and as a GitHub Actions artifact.
 
-Recording must remain visible and comply with applicable law and Android permissions.
+## Shared video library
+The app reads public MP4/M4V/MOV/WEBM assets from the `Camera Videos` GitHub Release and downloads them to each device for offline playback.
