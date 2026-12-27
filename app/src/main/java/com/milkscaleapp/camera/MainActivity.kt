@@ -70,6 +70,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var zoomLabel: TextView
     private lateinit var galleryButton: TextView
     private lateinit var switchButton: TextView
+    private lateinit var topActionGroup: LinearLayout
+    private lateinit var visibilityLock: TextView
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
@@ -126,18 +128,19 @@ class MainActivity : AppCompatActivity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
         val brand = label("CAMERA", 18f)
-        drive = action("☁") {
+        drive = action("△") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
-        }.apply { contentDescription = "Connect Google Drive / open Backup" }
-        queueButton = action("☷") { showUploadQueue("drive", true) }.apply {
+        }.apply { contentDescription = "Google Drive videos" }
+        queueButton = action("≡") { showUploadQueue("drive", true) }.apply {
             contentDescription = "Show video upload queue"
+            visibility = android.view.View.GONE
         }
-        offlineButton = action("⬇") { showUploadQueue("phone", true) }.apply {
-            contentDescription = "Offline videos"
+        offlineButton = action("▣") { showUploadQueue("phone") }.apply {
+            contentDescription = "Phone Documents videos"
         }
-        github = action("GH") { if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
-            contentDescription = "Connect GitHub video backup"
+        github = action("▤") { if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
+            contentDescription = "GitHub shared video library"
         }
         internetStatus = label("⚠", 19f).apply {
             gravity = Gravity.CENTER
@@ -145,14 +148,23 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "No internet connection"
             visibility = android.view.View.GONE
         }
-        flash = action("ϟ") { toggleFlash() }.apply { contentDescription = "Toggle torch" }
+        flash = action("⚡") { toggleFlash() }.apply { contentDescription = "Toggle flash" }
+        topActionGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(flash, LinearLayout.LayoutParams(dp(40), dp(42)))
+            addView(offlineButton, LinearLayout.LayoutParams(dp(40), dp(42)))
+            addView(github, LinearLayout.LayoutParams(dp(40), dp(42)))
+            addView(drive, LinearLayout.LayoutParams(dp(40), dp(42)))
+        }
+        visibilityLock = action("🔒") { toggleTopActions() }.apply {
+            contentDescription = "Hide or show camera controls"
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+        }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(internetStatus, LinearLayout.LayoutParams(dp(32), dp(42)))
-        top.addView(flash, LinearLayout.LayoutParams(dp(44), dp(42)))
-        // Destination queues are nested inside their own tabs.
-        top.addView(offlineButton, LinearLayout.LayoutParams(dp(42), dp(42)))
-        top.addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
-        top.addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
+        top.addView(internetStatus, LinearLayout.LayoutParams(dp(28), dp(42)))
+        top.addView(topActionGroup, LinearLayout.LayoutParams(-2, dp(42)))
+        top.addView(visibilityLock, LinearLayout.LayoutParams(dp(38), dp(42)))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -269,6 +281,7 @@ class MainActivity : AppCompatActivity() {
         observeUploadQueueCount()
         enqueueOfflineVideoSync()
         updateOfflineButton()
+        restoreTopActionsVisibility()
         registerInternetStatus()
         fetchOnlineUiConfig()
     }
@@ -305,6 +318,44 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun toggleTopActions() {
+        if (!::topActionGroup.isInitialized || !::visibilityLock.isInitialized) return
+        val hiding = topActionGroup.visibility == android.view.View.VISIBLE
+        val distance = (topActionGroup.width + dp(18)).toFloat()
+        if (hiding) {
+            visibilityLock.text = "🔒"
+            visibilityLock.contentDescription = "Show camera controls"
+            topActionGroup.animate().translationX(distance).alpha(0f).setDuration(650L)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction {
+                    topActionGroup.visibility = android.view.View.GONE
+                    getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", true).apply()
+                }.start()
+        } else {
+            topActionGroup.visibility = android.view.View.VISIBLE
+            topActionGroup.translationX = distance
+            topActionGroup.alpha = 0f
+            visibilityLock.text = "🔓"
+            visibilityLock.contentDescription = "Hide camera controls"
+            topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", false).apply()
+        }
+    }
+
+    private fun restoreTopActionsVisibility() {
+        if (!::topActionGroup.isInitialized || !::visibilityLock.isInitialized) return
+        val hidden = getSharedPreferences("camera_ui", MODE_PRIVATE).getBoolean("top_actions_hidden", false)
+        if (hidden) {
+            topActionGroup.visibility = android.view.View.GONE
+            visibilityLock.text = "🔒"
+            visibilityLock.contentDescription = "Show camera controls"
+        } else {
+            visibilityLock.text = "🔓"
+            visibilityLock.contentDescription = "Hide camera controls"
+        }
+    }
+
     private fun updateZoomLabel() {
         val ratio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
         val state = camera?.cameraInfo?.exposureState
@@ -329,7 +380,7 @@ class MainActivity : AppCompatActivity() {
     private fun toggleFlash() {
         val c = camera ?: return
         if (!c.cameraInfo.hasFlashUnit()) Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show()
-        else { torch = !torch; c.cameraControl.enableTorch(torch); flash.text = if (torch) "ϟ✓" else "ϟ" }
+        else { torch = !torch; c.cameraControl.enableTorch(torch); flash.text = if (torch) "⚡✓" else "⚡" }
     }
 
     private fun updateGitHubLabel() {
@@ -840,13 +891,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun showUploadQueue(section: String = "drive", initialQueue: Boolean = false) {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        val sectionTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val driveTab = action("Drive", {})
-        val githubTab = action("Library", {})
-        val phoneTab = action("Phone", {})
-        listOf(driveTab, githubTab, phoneTab).forEach { sectionTabs.addView(it, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2),0,dp(2),0) }) }
-        content.addView(sectionTabs)
-        content.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(210,213,218)) }, LinearLayout.LayoutParams(-1,dp(1)))
         val scroll = android.widget.ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3),dp(5),dp(3),dp(5)) }
         scroll.addView(list)
@@ -857,19 +901,20 @@ class MainActivity : AppCompatActivity() {
         modes.addView(videosMode, LinearLayout.LayoutParams(0,dp(42),1f).apply { setMargins(dp(2),0,dp(4),0) })
         modes.addView(queueMode, LinearLayout.LayoutParams(0,dp(42),1f).apply { setMargins(dp(4),0,dp(2),0) })
         content.addView(modes)
-        val dialog = AlertDialog.Builder(this).setTitle("Video Library").setView(content).setPositiveButton("Close",null).create()
+        val pageTitle = when(section) { "drive" -> "Google Drive"; "github" -> "Shared Library"; else -> "Phone Videos" }
+        val dialog = AlertDialog.Builder(this).setTitle(pageTitle).setView(content).setPositiveButton("Close",null).create()
         dialog.show()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
         uploadQueueDialog=dialog; uploadQueueContainer=list
         uploadQueueSection=section; uploadQueueModeQueue=initialQueue
-        fun paint(selected: TextView, others: List<TextView>) {
-            selected.background=GradientDrawable().apply { cornerRadius=dp(8).toFloat(); setColor(Color.rgb(225,229,235)); setStroke(dp(1),Color.rgb(150,157,167)) }; selected.setTextColor(Color.BLACK)
-            others.forEach { it.background=GradientDrawable().apply { cornerRadius=dp(8).toFloat(); setColor(Color.rgb(245,246,248)); setStroke(dp(1),Color.rgb(205,209,216)) }; it.setTextColor(Color.DKGRAY) }
+        fun paint(selected: TextView, other: TextView) {
+            selected.background=GradientDrawable().apply { cornerRadius=dp(8).toFloat(); setColor(Color.rgb(225,229,235)); setStroke(dp(1),Color.rgb(150,157,167)) }
+            selected.setTextColor(Color.BLACK)
+            other.background=GradientDrawable().apply { cornerRadius=dp(8).toFloat(); setColor(Color.rgb(245,246,248)); setStroke(dp(1),Color.rgb(205,209,216)) }
+            other.setTextColor(Color.DKGRAY)
         }
         fun render() {
-            val chosen=when(uploadQueueSection) { "drive" -> driveTab; "github" -> githubTab; else -> phoneTab }
-            paint(chosen,listOf(driveTab,githubTab,phoneTab).filter { it!==chosen })
-            paint(if(uploadQueueModeQueue) queueMode else videosMode,listOf(if(uploadQueueModeQueue) videosMode else queueMode))
+            paint(if(uploadQueueModeQueue) queueMode else videosMode, if(uploadQueueModeQueue) videosMode else queueMode)
             list.removeAllViews()
             when(uploadQueueSection) {
                 "drive" -> if(uploadQueueModeQueue) renderUploadQueue(latestUploadInfos,"drive") else loadDriveVideos()
@@ -877,9 +922,6 @@ class MainActivity : AppCompatActivity() {
                 else -> if(uploadQueueModeQueue) renderPhoneQueue(list) else loadPhoneDocuments()
             }
         }
-        driveTab.setOnClickListener { uploadQueueSection="drive"; render() }
-        githubTab.setOnClickListener { uploadQueueSection="github"; render() }
-        phoneTab.setOnClickListener { uploadQueueSection="phone"; render() }
         videosMode.setOnClickListener { uploadQueueModeQueue=false; render() }
         queueMode.setOnClickListener { uploadQueueModeQueue=true; render() }
         WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
