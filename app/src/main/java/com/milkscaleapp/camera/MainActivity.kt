@@ -128,15 +128,15 @@ class MainActivity : AppCompatActivity() {
         val brand = label("CAMERA", 18f)
         drive = action("☁") {
             val signed = GoogleSignIn.getLastSignedInAccount(this)
-            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue(true) else connectDrive()
+            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
         }.apply { contentDescription = "Connect Google Drive / open Backup" }
-        queueButton = action("☷") { showUploadQueue() }.apply {
+        queueButton = action("☷") { showUploadQueue("drive", true) }.apply {
             contentDescription = "Show video upload queue"
         }
         offlineButton = action("⬇") { showOfflineVideos() }.apply {
             contentDescription = "Offline videos"
         }
-        github = action("GH") { showGitHubConnection() }.apply {
+        github = action("GH") { if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
             contentDescription = "Connect GitHub video backup"
         }
         internetStatus = label("⚠", 19f).apply {
@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(internetStatus, LinearLayout.LayoutParams(dp(32), dp(42)))
         top.addView(flash, LinearLayout.LayoutParams(dp(44), dp(42)))
-        top.addView(queueButton, LinearLayout.LayoutParams(dp(48), dp(42)))
+        // Destination queues are nested inside their own tabs.
         top.addView(offlineButton, LinearLayout.LayoutParams(dp(42), dp(42)))
         top.addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
         top.addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
@@ -453,7 +453,7 @@ class MainActivity : AppCompatActivity() {
         WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
             latestUploadInfos = infos
             updateQueueCount(infos)
-            if (uploadQueueDialogIsShowing() && !uploadQueueShowDrive) renderUploadQueue(infos)
+            if (uploadQueueDialogIsShowing() && uploadQueueModeQueue && uploadQueueSection == "drive") renderUploadQueue(infos,"drive")
         }
         updateQueueCount(latestUploadInfos)
     }
@@ -674,6 +674,10 @@ class MainActivity : AppCompatActivity() {
             .addTag("queued_at:" + System.currentTimeMillis())
             .addTag("drive_upload")
             .addTag("upload_file:" + File(filePath).name)
+            .apply {
+                if (email.isNotBlank()) addTag("upload_target:drive")
+                if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) addTag("upload_target:github")
+            }
             .build()
         // Append every new clip to one unique WorkManager chain.
         // APPEND keeps uploads strictly sequential in the order clips enter the queue.
@@ -849,56 +853,60 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showUploadQueue(showDrive: Boolean = false) {
-        val scroll = android.widget.ScrollView(this)
+    private fun showUploadQueue(section: String = "drive", initialQueue: Boolean = false) {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
-        val queueTab = action("Queue", {})
+        val sectionTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val driveTab = action("Drive", {})
-        val githubTab = action("GitHub", {})
+        val githubTab = action("Library", {})
         val phoneTab = action("Phone", {})
-        listOf(queueTab, driveTab, githubTab, phoneTab).forEach { tab ->
-            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
-        }
-        content.addView(tabs)
-        content.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(210, 213, 218)) }, LinearLayout.LayoutParams(-1, dp(1)))
-        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
-        scroll.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
-        val dialog = AlertDialog.Builder(this).setTitle("Video Library").setView(content).setPositiveButton("Close", null).create()
+        listOf(driveTab, githubTab, phoneTab).forEach { sectionTabs.addView(it, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2),0,dp(2),0) }) }
+        content.addView(sectionTabs)
+        content.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(210,213,218)) }, LinearLayout.LayoutParams(-1,dp(1)))
+        val scroll = android.widget.ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3),dp(5),dp(3),dp(5)) }
+        scroll.addView(list)
+        content.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0,dp(7),0,0) }
+        val videosMode = action("Videos", {})
+        val queueMode = action("Queue", {})
+        modes.addView(videosMode, LinearLayout.LayoutParams(0,dp(42),1f).apply { setMargins(dp(2),0,dp(4),0) })
+        modes.addView(queueMode, LinearLayout.LayoutParams(0,dp(42),1f).apply { setMargins(dp(4),0,dp(2),0) })
+        content.addView(modes)
+        val dialog = AlertDialog.Builder(this).setTitle("Video Library").setView(content).setPositiveButton("Close",null).create()
         dialog.show()
-        dialog.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(22).toFloat() })
-        uploadQueueDialog = dialog
-        uploadQueueContainer = scroll.getChildAt(0) as LinearLayout
-        fun selectTab(selected: TextView) {
-            listOf(queueTab, driveTab, githubTab, phoneTab).forEach { tab ->
-                if (tab === selected) styleVideoTab(tab, listOf(queueTab, driveTab, githubTab, phoneTab).first { it !== selected })
-                else {
-                    tab.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(245,246,248)); setStroke(dp(1), Color.rgb(205,209,216)) }
-                    tab.setTextColor(Color.DKGRAY)
-                }
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
+        uploadQueueDialog=dialog; uploadQueueContainer=list
+        uploadQueueSection=section; uploadQueueModeQueue=initialQueue
+        fun paint(selected: TextView, others: List<TextView>) {
+            selected.background=GradientDrawable().apply { cornerRadius=dp(8).toFloat(); setColor(Color.rgb(225,229,235)); setStroke(dp(1),Color.rgb(150,157,167)) }; selected.setTextColor(Color.BLACK)
+            others.forEach { it.background=GradientDrawable().apply { cornerRadius=dp(8).toFloat(); setColor(Color.rgb(245,246,248)); setStroke(dp(1),Color.rgb(205,209,216)) }; it.setTextColor(Color.DKGRAY) }
+        }
+        fun render() {
+            val chosen=when(uploadQueueSection) { "drive" -> driveTab; "github" -> githubTab; else -> phoneTab }
+            paint(chosen,listOf(driveTab,githubTab,phoneTab).filter { it!==chosen })
+            paint(if(uploadQueueModeQueue) queueMode else videosMode,listOf(if(uploadQueueModeQueue) videosMode else queueMode))
+            list.removeAllViews()
+            when(uploadQueueSection) {
+                "drive" -> if(uploadQueueModeQueue) renderUploadQueue(latestUploadInfos,"drive") else loadDriveVideos()
+                "github" -> if(uploadQueueModeQueue) renderUploadQueue(latestUploadInfos,"github") else loadGitHubLibrary()
+                else -> if(uploadQueueModeQueue) renderPhoneQueue(list) else loadPhoneDocuments()
             }
         }
-        queueTab.setOnClickListener { uploadQueueShowDrive = false; uploadQueueShowGitHub = false; selectTab(queueTab); renderUploadQueue(latestUploadInfos) }
-        driveTab.setOnClickListener { uploadQueueShowDrive = true; uploadQueueShowGitHub = false; selectTab(driveTab); loadDriveVideos() }
-        githubTab.setOnClickListener { uploadQueueShowDrive = false; uploadQueueShowGitHub = true; selectTab(githubTab); loadGitHubLibrary() }
-        phoneTab.setOnClickListener { uploadQueueShowDrive = false; uploadQueueShowGitHub = false; selectTab(phoneTab); openPhoneVideoPicker() }
-        uploadQueueShowDrive = showDrive
-        uploadQueueShowGitHub = false
-        if (showDrive) { selectTab(driveTab); loadDriveVideos() }
-        else {
-            selectTab(queueTab)
-            WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
-                latestUploadInfos = infos
-                if (uploadQueueDialogIsShowing() && !uploadQueueShowDrive && !uploadQueueShowGitHub) renderUploadQueue(infos)
-            }
-            renderUploadQueue(latestUploadInfos)
+        driveTab.setOnClickListener { uploadQueueSection="drive"; render() }
+        githubTab.setOnClickListener { uploadQueueSection="github"; render() }
+        phoneTab.setOnClickListener { uploadQueueSection="phone"; render() }
+        videosMode.setOnClickListener { uploadQueueModeQueue=false; render() }
+        queueMode.setOnClickListener { uploadQueueModeQueue=true; render() }
+        WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
+            latestUploadInfos=infos
+            if(uploadQueueDialogIsShowing() && uploadQueueModeQueue && uploadQueueSection!="phone") renderUploadQueue(infos,uploadQueueSection)
         }
+        render()
     }
-
     private var uploadQueueDialog: AlertDialog? = null
     private var uploadQueueContainer: LinearLayout? = null
-    private var uploadQueueShowDrive = false
-    private var uploadQueueShowGitHub = false
+    private var uploadQueueSection = "drive"
+    private var uploadQueueModeQueue = false
     private var latestUploadInfos: List<androidx.work.WorkInfo> = emptyList()
     private fun uploadQueueDialogIsShowing(): Boolean = uploadQueueDialog?.isShowing == true
 
@@ -1028,16 +1036,18 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, dp(1)))
     }
 
-    private fun renderUploadQueue(infos: List<androidx.work.WorkInfo>) {
+    private fun renderUploadQueue(infos: List<androidx.work.WorkInfo>, target: String) {
         val list = uploadQueueContainer ?: return
         list.removeAllViews()
         val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
         val cancelPrefs = getSharedPreferences("upload_cancellations", MODE_PRIVATE)
         val visibleInfos = infos
-            .filter {
-                it.state != androidx.work.WorkInfo.State.SUCCEEDED &&
-                    it.state != androidx.work.WorkInfo.State.CANCELLED &&
-                    !cancelPrefs.getBoolean(it.id.toString(), false)
+            .filter { info ->
+                val destinations = info.tags.filter { it.startsWith("upload_target:") }.map { it.removePrefix("upload_target:") }
+                val belongs = if (destinations.isNotEmpty()) target in destinations else if (target == "drive") info.inputData.getString("account").orEmpty().isNotBlank() else !GitHubTokenStore.get(this).isNullOrBlank()
+                belongs && info.state != androidx.work.WorkInfo.State.SUCCEEDED &&
+                    info.state != androidx.work.WorkInfo.State.CANCELLED &&
+                    !cancelPrefs.getBoolean(info.id.toString(), false)
             }
             .sortedWith(compareBy<androidx.work.WorkInfo> { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id.toString() })
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
@@ -1092,7 +1102,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val files = DriveUploader.listUploadedFiles(this, account)
                 runOnUiThread {
-                    if (!uploadQueueDialogIsShowing() || !uploadQueueShowDrive) {
+                    if (!uploadQueueDialogIsShowing() || uploadQueueSection != "drive" || uploadQueueModeQueue) {
                         skeleton.stopShimmer()
                         return@runOnUiThread
                     }
@@ -1118,7 +1128,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     skeleton.stopShimmer()
                     if (driveSkeleton === skeleton) driveSkeleton = null
-                    if (uploadQueueDialogIsShowing() && uploadQueueShowDrive) {
+                    if (uploadQueueDialogIsShowing() && uploadQueueSection == "drive" && !uploadQueueModeQueue) {
                         list.removeAllViews()
                         list.gravity = Gravity.TOP
                         list.minimumHeight = 0
@@ -1150,7 +1160,7 @@ class MainActivity : AppCompatActivity() {
                 if (code !in 200..299) throw java.io.IOException("GitHub API HTTP $code")
                 val assets = org.json.JSONObject(body).optJSONArray("assets") ?: org.json.JSONArray()
                 runOnUiThread {
-                    if (!uploadQueueDialogIsShowing() || !uploadQueueShowGitHub) return@runOnUiThread
+                    if (!uploadQueueDialogIsShowing() || uploadQueueSection != "github" || uploadQueueModeQueue) return@runOnUiThread
                     list.removeAllViews()
                     var count = 0
                     for (i in 0 until assets.length()) {
@@ -1174,7 +1184,7 @@ class MainActivity : AppCompatActivity() {
                     if (count == 0) list.addView(label("Shared library is empty. Videos appear after upload.", 12f).apply { setTextColor(Color.GRAY); setPadding(dp(4), dp(12), 0, dp(12)) })
                 }
             } catch (e: Exception) {
-                runOnUiThread { if (uploadQueueDialogIsShowing() && uploadQueueShowGitHub) {
+                runOnUiThread { if (uploadQueueDialogIsShowing() && uploadQueueSection == "github" && !uploadQueueModeQueue) {
                     list.removeAllViews()
                     list.addView(label("Could not load GitHub library: " + e.message, 12f).apply { setTextColor(Color.rgb(170,55,45)); setPadding(dp(4),dp(12),0,dp(12)) })
                 } }
@@ -1182,6 +1192,49 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun loadPhoneDocuments() {
+        val list=uploadQueueContainer ?: return
+        list.removeAllViews()
+        val permission=if(Build.VERSION.SDK_INT>=33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if(ContextCompat.checkSelfPermission(this,permission)!=PackageManager.PERMISSION_GRANTED) {
+            list.addView(label("Documents folder ke videos dikhane ke liye video access allow karein.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(8),dp(14),dp(8),dp(14)) })
+            list.addView(action("Allow video access") { requestPermissions(arrayOf(permission),704) })
+            return
+        }
+        val rows=mutableListOf<Triple<Uri,String,String>>()
+        try {
+            val projection=arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.SIZE,MediaStore.Video.Media.DATE_MODIFIED)
+            val selection=MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?"
+            contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,projection,selection,arrayOf("Documents/%"),MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { cursor ->
+                val idCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID); val nameCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+                val sizeCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE); val dateCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
+                while(cursor.moveToNext()) {
+                    val id=cursor.getLong(idCol); val name=cursor.getString(nameCol) ?: "Video"
+                    val size=android.text.format.Formatter.formatShortFileSize(this,cursor.getLong(sizeCol))
+                    val date=java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a",java.util.Locale.getDefault()).format(java.util.Date(cursor.getLong(dateCol)*1000L))
+                    rows.add(Triple(android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,id),name,"$date • $size"))
+                }
+            }
+        } catch(e:Exception) { list.addView(label("Documents folder read nahi ho paya: " + e.message,12f).apply { setTextColor(Color.RED) }); return }
+        if(rows.isEmpty()) { list.addView(label("Documents folder me koi video nahi mili.",13f).apply { setTextColor(Color.GRAY); setPadding(dp(6),dp(16),dp(6),dp(16)) }); return }
+        rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex) { playVideoSource(row.first,row.second) } }
+    }
+
+    private fun renderPhoneQueue(list: LinearLayout) {
+        list.removeAllViews()
+        val infos=WorkManager.getInstance(this).getWorkInfosByTagLiveData("offline_video_sync").value.orEmpty()
+        val active=infos.lastOrNull { it.state==androidx.work.WorkInfo.State.RUNNING || it.state==androidx.work.WorkInfo.State.ENQUEUED || it.state==androidx.work.WorkInfo.State.BLOCKED }
+        if(active==null) {
+            list.addView(label("Phone par abhi koi video download pending nahi hai.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(6),dp(14),dp(6),dp(14)) })
+            list.addView(action("Sync shared library to phone") { enqueueOfflineVideoSync(); Toast.makeText(this,"Phone download queue started",Toast.LENGTH_SHORT).show() })
+            return
+        }
+        val data=active.progress; val name=data.getString("currentName").orEmpty(); val percent=data.getInt("progress",0).coerceIn(0,100)
+        val done=data.getInt("done",0); val total=data.getInt("total",0)
+        list.addView(label(if(name.isBlank()) "Videos phone par download ho rahi hain…" else name,13f).apply { setTextColor(Color.rgb(28,31,36)); setPadding(dp(5),dp(8),dp(5),dp(5)) })
+        list.addView(label("$done / $total videos • $percent%",11f).apply { setTextColor(Color.DKGRAY); setPadding(dp(5),0,dp(5),dp(8)) })
+        list.addView(android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=100; progress=if(total>0) (((done*100f)+percent)/total).toInt() else percent },LinearLayout.LayoutParams(-1,dp(5)))
+    }
     private fun openPhoneVideoPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "video/*"
@@ -1228,7 +1281,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showDriveFiles() = showUploadQueue(true)
+    private fun showDriveFiles() = showUploadQueue("drive")
 
     private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "" }
 
