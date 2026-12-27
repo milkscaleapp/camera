@@ -221,22 +221,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Open gallery"
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                try {
-                    val pickMedia = Intent(Intent.ACTION_GET_CONTENT).apply {
-                        type = "*/*"
-                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                    }
-                    startActivity(Intent.createChooser(pickMedia, "Choose photo or video"))
-                } catch (_: Exception) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI))
-                    } catch (_: Exception) {
-                        Toast.makeText(this@MainActivity, "Gallery unavailable", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+            setOnClickListener { showUploadQueue("phone") }
         }
         record = TextView(this).apply {
             text = "■"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -927,7 +912,7 @@ class MainActivity : AppCompatActivity() {
         if (file == null) "Size unavailable"
         else android.text.format.Formatter.formatShortFileSize(this, file.length())
 
-    private fun confirmCancelUpload(name: String, workId: java.util.UUID?, file: File?) {
+    private fun confirmCancelUpload(name: String, workId: java.util.UUID?, file: File?, target: String = "drive") {
         AlertDialog.Builder(this)
             .setTitle("Stop video upload?")
             .setMessage("Do you want to stop uploading $name?")
@@ -939,7 +924,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     file?.delete()
                 }
-                renderUploadQueue(latestUploadInfos)
+                renderUploadQueue(latestUploadInfos,target)
                 Toast.makeText(this, "Upload stopped for $name", Toast.LENGTH_SHORT).show()
             }
             .show()
@@ -1063,7 +1048,7 @@ class MainActivity : AppCompatActivity() {
             val shownPercent = if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else 0
             addVideoCard(
                 list, name, videoMeta(file), shownPercent, fileSizeLabel(file)
-            ) { confirmCancelUpload(name, info.id, file) }
+            ) { confirmCancelUpload(name, info.id, file, target) }
         }
         val cancelledNames = infos.filter { cancelPrefs.getBoolean(it.id.toString(), false) }
             .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }
