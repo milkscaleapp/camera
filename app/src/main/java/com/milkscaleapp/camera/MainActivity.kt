@@ -428,6 +428,14 @@ class MainActivity : AppCompatActivity() {
     }
     @Deprecated("Google Sign-In callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 702 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                playVideoSource(uri, uri.lastPathSegment ?: "Video")
+            }
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 701) return
         try {
@@ -845,31 +853,43 @@ class MainActivity : AppCompatActivity() {
         val scroll = android.widget.ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
-        val queueTab = action("Upload queue", {})
-        val driveTab = action("Backup", {})
-        tabs.addView(queueTab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(4), 0) })
-        tabs.addView(driveTab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(2), 0) })
+        val queueTab = action("Queue", {})
+        val driveTab = action("Drive", {})
+        val githubTab = action("GitHub", {})
+        val phoneTab = action("Phone", {})
+        listOf(queueTab, driveTab, githubTab, phoneTab).forEach { tab ->
+            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
         content.addView(tabs)
         content.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(210, 213, 218)) }, LinearLayout.LayoutParams(-1, dp(1)))
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
         scroll.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL })
-        val dialog = AlertDialog.Builder(this).setTitle("Backup").setView(content).setPositiveButton("Close", null).create()
+        val dialog = AlertDialog.Builder(this).setTitle("Video Library").setView(content).setPositiveButton("Close", null).create()
         dialog.show()
-        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
-            setColor(Color.WHITE)
-            cornerRadius = dp(22).toFloat()
-        })
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(22).toFloat() })
         uploadQueueDialog = dialog
         uploadQueueContainer = scroll.getChildAt(0) as LinearLayout
-        queueTab.setOnClickListener { uploadQueueShowDrive = false; styleVideoTab(queueTab, driveTab); renderUploadQueue(latestUploadInfos) }
-        driveTab.setOnClickListener { uploadQueueShowDrive = true; styleVideoTab(driveTab, queueTab); loadDriveVideos() }
+        fun selectTab(selected: TextView) {
+            listOf(queueTab, driveTab, githubTab, phoneTab).forEach { tab ->
+                if (tab === selected) styleVideoTab(tab, listOf(queueTab, driveTab, githubTab, phoneTab).first { it !== selected })
+                else {
+                    tab.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(245,246,248)); setStroke(dp(1), Color.rgb(205,209,216)) }
+                    tab.setTextColor(Color.DKGRAY)
+                }
+            }
+        }
+        queueTab.setOnClickListener { uploadQueueShowDrive = false; uploadQueueShowGitHub = false; selectTab(queueTab); renderUploadQueue(latestUploadInfos) }
+        driveTab.setOnClickListener { uploadQueueShowDrive = true; uploadQueueShowGitHub = false; selectTab(driveTab); loadDriveVideos() }
+        githubTab.setOnClickListener { uploadQueueShowDrive = false; uploadQueueShowGitHub = true; selectTab(githubTab); loadGitHubLibrary() }
+        phoneTab.setOnClickListener { uploadQueueShowDrive = false; uploadQueueShowGitHub = false; selectTab(phoneTab); openPhoneVideoPicker() }
         uploadQueueShowDrive = showDrive
-        if (showDrive) { styleVideoTab(driveTab, queueTab); loadDriveVideos() }
+        uploadQueueShowGitHub = false
+        if (showDrive) { selectTab(driveTab); loadDriveVideos() }
         else {
-            styleVideoTab(queueTab, driveTab)
+            selectTab(queueTab)
             WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
                 latestUploadInfos = infos
-                if (uploadQueueDialogIsShowing() && !uploadQueueShowDrive) renderUploadQueue(infos)
+                if (uploadQueueDialogIsShowing() && !uploadQueueShowDrive && !uploadQueueShowGitHub) renderUploadQueue(infos)
             }
             renderUploadQueue(latestUploadInfos)
         }
@@ -878,6 +898,7 @@ class MainActivity : AppCompatActivity() {
     private var uploadQueueDialog: AlertDialog? = null
     private var uploadQueueContainer: LinearLayout? = null
     private var uploadQueueShowDrive = false
+    private var uploadQueueShowGitHub = false
     private var latestUploadInfos: List<androidx.work.WorkInfo> = emptyList()
     private fun uploadQueueDialogIsShowing(): Boolean = uploadQueueDialog?.isShowing == true
 
@@ -975,11 +996,14 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, dp(1)))
     }
 
-    private fun addDriveVideoRow(list: LinearLayout, name: String, meta: String, last: Boolean) {
+    private fun addDriveVideoRow(list: LinearLayout, name: String, meta: String, last: Boolean, onClick: (() -> Unit)? = null) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick?.invoke() }
         }
         val videoIcon = VideoFileIcon(this)
         row.addView(videoIcon, LinearLayout.LayoutParams(dp(32), dp(38)))
@@ -1087,7 +1111,7 @@ class MainActivity : AppCompatActivity() {
                             catch (_: Exception) { "Date unavailable" }
                         } ?: "Date unavailable"
                         val size = file.size?.toLongOrNull()?.let { android.text.format.Formatter.formatShortFileSize(this, it) } ?: "Size unavailable"
-                        addDriveVideoRow(list, file.name, "$date   •   $size", index == files.lastIndex)
+                        addDriveVideoRow(list, file.name, "$date   •   $size", index == files.lastIndex) { playDriveVideo(file.id, file.name) }
                     }
                 }
             } catch (_: Exception) {
@@ -1106,6 +1130,102 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.start()
+    }
+
+    private fun loadGitHubLibrary() {
+        val list = uploadQueueContainer ?: return
+        list.removeAllViews()
+        list.gravity = Gravity.TOP
+        list.addView(label("Loading shared GitHub videos…", 12f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(12), 0, dp(12)) })
+        Thread {
+            try {
+                val conn = (java.net.URL("https://api.github.com/repos/milkscaleapp/camera/releases/tags/camera-videos").openConnection() as java.net.HttpURLConnection)
+                conn.connectTimeout = 20000; conn.readTimeout = 30000
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                conn.setRequestProperty("User-Agent", "Camera-Android-App")
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw java.io.IOException("GitHub API HTTP $code")
+                val assets = org.json.JSONObject(body).optJSONArray("assets") ?: org.json.JSONArray()
+                runOnUiThread {
+                    if (!uploadQueueDialogIsShowing() || !uploadQueueShowGitHub) return@runOnUiThread
+                    list.removeAllViews()
+                    var count = 0
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        val name = asset.optString("name")
+                        val download = asset.optString("browser_download_url")
+                        if (!name.matches(Regex("(?i).+\\.(mp4|m4v|mov|webm)")) || !download.startsWith("https://")) continue
+                        count++
+                        val size = android.text.format.Formatter.formatShortFileSize(this, asset.optLong("size"))
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                            setPadding(0, dp(10), 0, dp(10)); isClickable = true; isFocusable = true
+                            setOnClickListener { playVideoSource(Uri.parse(download), name) }
+                        }
+                        row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(32), dp(38)))
+                        row.addView(label("$name\\n$size", 12f).apply { setTextColor(Color.rgb(28,31,36)); setPadding(dp(9),0,0,0) }, LinearLayout.LayoutParams(0,-2,1f))
+                        row.addView(action("▶") { playVideoSource(Uri.parse(download), name) })
+                        list.addView(row)
+                        list.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(225,228,232)) }, LinearLayout.LayoutParams(-1, dp(1)))
+                    }
+                    if (count == 0) list.addView(label("Shared library is empty. Videos appear after upload.", 12f).apply { setTextColor(Color.GRAY); setPadding(dp(4), dp(12), 0, dp(12)) })
+                }
+            } catch (e: Exception) {
+                runOnUiThread { if (uploadQueueDialogIsShowing() && uploadQueueShowGitHub) {
+                    list.removeAllViews()
+                    list.addView(label("Could not load GitHub library: " + e.message, 12f).apply { setTextColor(Color.rgb(170,55,45)); setPadding(dp(4),dp(12),0,dp(12)) })
+                } }
+            }
+        }.start()
+    }
+
+    private fun openPhoneVideoPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, 702) }
+        catch (_: Exception) { Toast.makeText(this, "File Manager is unavailable", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun playDriveVideo(fileId: String, name: String) {
+        val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
+        Toast.makeText(this, "Opening $name…", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val token = GoogleAuthUtil.getToken(this, Account(account, "com.google"), "oauth2:https://www.googleapis.com/auth/drive.file")
+                val conn = (java.net.URL("https://www.googleapis.com/drive/v3/files/$fileId?alt=media").openConnection() as java.net.HttpURLConnection)
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.connectTimeout = 30000; conn.readTimeout = 120000
+                if (conn.responseCode !in 200..299) throw java.io.IOException("Drive download HTTP " + conn.responseCode)
+                val target = File(cacheDir, "drive_" + fileId + ".mp4")
+                conn.inputStream.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                conn.disconnect()
+                runOnUiThread { playVideoSource(Uri.fromFile(target), name) }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Drive video could not open: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun playVideoSource(uri: Uri, title: String) {
+        val playerDialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val videoView = android.widget.VideoView(this).apply { setBackgroundColor(Color.BLACK) }
+        val controls = android.widget.MediaController(this)
+        controls.setAnchorView(videoView); videoView.setMediaController(controls)
+        playerDialog.setContentView(videoView)
+        playerDialog.setOnDismissListener { videoView.stopPlayback() }
+        playerDialog.show()
+        playerDialog.window?.setLayout(-1, -1)
+        videoView.setVideoURI(uri)
+        videoView.setOnPreparedListener { player -> player.isLooping = false; videoView.start() }
+        videoView.setOnErrorListener { _, _, _ ->
+            Toast.makeText(this, "Video could not be played", Toast.LENGTH_SHORT).show()
+            playerDialog.dismiss(); true
+        }
     }
 
     private fun showDriveFiles() = showUploadQueue(true)
