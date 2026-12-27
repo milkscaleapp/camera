@@ -342,7 +342,7 @@ class MainActivity : AppCompatActivity() {
         val hiding = topActionGroup.visibility == android.view.View.VISIBLE
         val distance = (topActionGroup.width + dp(18)).toFloat()
         if (hiding) {
-            setFontAwesomeIcon(R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
             topActionGroup.animate().translationX(distance).alpha(0f).setDuration(650L)
                 .setInterpolator(android.view.animation.AccelerateInterpolator())
@@ -367,10 +367,10 @@ class MainActivity : AppCompatActivity() {
         val hidden = getSharedPreferences("camera_ui", MODE_PRIVATE).getBoolean("top_actions_hidden", false)
         if (hidden) {
             topActionGroup.visibility = android.view.View.GONE
-            setFontAwesomeIcon(R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
         } else {
-            setFontAwesomeIcon(R.drawable.ic_fa_lock_open)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
             visibilityLock.contentDescription = "Hide camera controls"
         }
     }
@@ -434,7 +434,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateGitHubLabel() {
         if (::github.isInitialized) {
             val connected = !GitHubTokenStore.get(this).isNullOrBlank()
-            setFontAwesomeIcon(R.drawable.ic_fa_folder_open)
+            setFontAwesomeIcon(github, R.drawable.ic_fa_folder_open)
             github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
         }
     }
