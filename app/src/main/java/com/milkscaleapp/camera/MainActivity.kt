@@ -71,7 +71,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var galleryButton: TextView
     private lateinit var switchButton: TextView
     private lateinit var topActionGroup: LinearLayout
+    private lateinit var topActionStrip: LinearLayout
     private lateinit var visibilityLock: TextView
+    private var selectedTopAction: TextView? = null
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
@@ -128,19 +130,22 @@ class MainActivity : AppCompatActivity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
         val brand = label("CAMERA", 18f)
-        drive = action("△") {
+        drive = action("") {
+            selectTopAction(drive)
             val signed = GoogleSignIn.getLastSignedInAccount(this)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
-        }.apply { contentDescription = "Google Drive videos" }
+        }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(R.drawable.ic_fa_cloud_upload) }
         queueButton = action("≡") { showUploadQueue("drive", true) }.apply {
             contentDescription = "Show video upload queue"
             visibility = android.view.View.GONE
         }
-        offlineButton = action("▣") { showUploadQueue("phone") }.apply {
+        offlineButton = action("") { selectTopAction(offlineButton); showUploadQueue("phone") }.apply {
             contentDescription = "Phone Documents videos"
+            setFontAwesomeIcon(R.drawable.ic_fa_mobile)
         }
-        github = action("▤") { if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
+        github = action("") { selectTopAction(github); if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
             contentDescription = "GitHub shared video library"
+            setFontAwesomeIcon(R.drawable.ic_fa_folder_open)
         }
         internetStatus = label("⚠", 19f).apply {
             gravity = Gravity.CENTER
@@ -148,7 +153,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "No internet connection"
             visibility = android.view.View.GONE
         }
-        flash = action("⚡") { toggleFlash() }.apply { contentDescription = "Toggle flash" }
+        flash = action("") { toggleFlash() }.apply { contentDescription = "Toggle flash"; setFontAwesomeIcon(R.drawable.ic_fa_bolt) }
         topActionGroup = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -157,14 +162,28 @@ class MainActivity : AppCompatActivity() {
             addView(github, LinearLayout.LayoutParams(dp(40), dp(42)))
             addView(drive, LinearLayout.LayoutParams(dp(40), dp(42)))
         }
-        visibilityLock = action("🔒") { toggleTopActions() }.apply {
+        visibilityLock = action("") { toggleTopActions() }.apply {
             contentDescription = "Hide or show camera controls"
             setPadding(dp(7), dp(7), dp(7), dp(7))
+            setFontAwesomeIcon(R.drawable.ic_fa_lock)
+        }
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(topActionGroup, LinearLayout.LayoutParams(-2, dp(42)))
+            addView(visibilityLock, LinearLayout.LayoutParams(dp(38), dp(42)))
+        }
+        topActionStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(3), 0, dp(3))
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(83, 91, 102)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            addView(actionRow, LinearLayout.LayoutParams(-2, dp(42)))
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(83, 91, 102)) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(internetStatus, LinearLayout.LayoutParams(dp(28), dp(42)))
-        top.addView(topActionGroup, LinearLayout.LayoutParams(-2, dp(42)))
-        top.addView(visibilityLock, LinearLayout.LayoutParams(dp(38), dp(42)))
+        top.addView(topActionStrip, LinearLayout.LayoutParams(-2, -2))
         root.addView(top)
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -323,7 +342,7 @@ class MainActivity : AppCompatActivity() {
         val hiding = topActionGroup.visibility == android.view.View.VISIBLE
         val distance = (topActionGroup.width + dp(18)).toFloat()
         if (hiding) {
-            visibilityLock.text = "🔒"
+            setFontAwesomeIcon(R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
             topActionGroup.animate().translationX(distance).alpha(0f).setDuration(650L)
                 .setInterpolator(android.view.animation.AccelerateInterpolator())
@@ -335,7 +354,7 @@ class MainActivity : AppCompatActivity() {
             topActionGroup.visibility = android.view.View.VISIBLE
             topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
-            visibilityLock.text = "🔓"
+            setFontAwesomeIcon(R.drawable.ic_fa_lock_open)
             visibilityLock.contentDescription = "Hide camera controls"
             topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
@@ -348,10 +367,10 @@ class MainActivity : AppCompatActivity() {
         val hidden = getSharedPreferences("camera_ui", MODE_PRIVATE).getBoolean("top_actions_hidden", false)
         if (hidden) {
             topActionGroup.visibility = android.view.View.GONE
-            visibilityLock.text = "🔒"
+            setFontAwesomeIcon(R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
         } else {
-            visibilityLock.text = "🔓"
+            setFontAwesomeIcon(R.drawable.ic_fa_lock_open)
             visibilityLock.contentDescription = "Hide camera controls"
         }
     }
@@ -364,12 +383,41 @@ class MainActivity : AppCompatActivity() {
         zoomLabel.text = String.format(java.util.Locale.US, "%.1fx  •  EV %.1f", ratio, ev)
     }
 
+    private fun setFontAwesomeIcon(view: TextView, resource: Int) {
+        val icon = androidx.core.content.ContextCompat.getDrawable(this, resource)?.mutate() ?: return
+        icon.setTint(if (selectedTopAction === view) Color.rgb(111, 177, 255) else Color.WHITE)
+        val side = dp(22)
+        icon.setBounds(0, 0, side, side)
+        view.text = ""
+        view.setCompoundDrawables(null, icon, null, null)
+        view.compoundDrawablePadding = 0
+        view.gravity = Gravity.CENTER
+    }
+
+    private fun selectTopAction(view: TextView, selected: Boolean = true) {
+        selectedTopAction = if (selected) view else null
+        listOf(flash, offlineButton, github, drive).forEach { button ->
+            val active = selected && button === view
+            button.background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(if (active) Color.rgb(38, 76, 116) else Color.TRANSPARENT)
+            }
+            val iconRes = when (button) {
+                flash -> R.drawable.ic_fa_bolt
+                offlineButton -> R.drawable.ic_fa_mobile
+                github -> R.drawable.ic_fa_folder_open
+                else -> R.drawable.ic_fa_cloud_upload
+            }
+            setFontAwesomeIcon(button, iconRes)
+        }
+    }
+
     private fun label(text: String, size: Float) = TextView(this).apply {
         this.text = text; textSize = size; setTextColor(Color.WHITE)
     }
     private fun action(text: String, onClick: () -> Unit) = label(text, 14f).apply {
-        gravity = Gravity.CENTER; setPadding(dp(12), dp(8), dp(12), dp(8))
-        background = GradientDrawable().apply { setColor(Color.rgb(38, 42, 48)); cornerRadius = dp(12).toFloat() }
+        gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5))
+        background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(8).toFloat() }
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
     }
     private fun circle(color: Int, stroke: Int) = GradientDrawable().apply {
@@ -380,13 +428,13 @@ class MainActivity : AppCompatActivity() {
     private fun toggleFlash() {
         val c = camera ?: return
         if (!c.cameraInfo.hasFlashUnit()) Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show()
-        else { torch = !torch; c.cameraControl.enableTorch(torch); flash.text = if (torch) "⚡✓" else "⚡" }
+        else { torch = !torch; c.cameraControl.enableTorch(torch); selectTopAction(flash, torch) }
     }
 
     private fun updateGitHubLabel() {
         if (::github.isInitialized) {
             val connected = !GitHubTokenStore.get(this).isNullOrBlank()
-            github.text = if (connected) "▤✓" else "▤"
+            setFontAwesomeIcon(R.drawable.ic_fa_folder_open)
             github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
         }
     }
