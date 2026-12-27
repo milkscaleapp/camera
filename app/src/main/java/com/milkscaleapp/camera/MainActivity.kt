@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity() {
         }
         github = action("") { selectTopAction(github); if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
             contentDescription = "GitHub shared video library"
-            setFontAwesomeIcon(R.drawable.ic_fa_folder_open)
+            setFontAwesomeIcon(github, R.drawable.ic_fa_folder_open)
         }
         internetStatus = label("⚠", 19f).apply {
             gravity = Gravity.CENTER
@@ -165,7 +165,7 @@ class MainActivity : AppCompatActivity() {
         visibilityLock = action("") { toggleTopActions() }.apply {
             contentDescription = "Hide or show camera controls"
             setPadding(dp(7), dp(7), dp(7), dp(7))
-            setFontAwesomeIcon(R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
         }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -354,7 +354,7 @@ class MainActivity : AppCompatActivity() {
             topActionGroup.visibility = android.view.View.VISIBLE
             topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
-            setFontAwesomeIcon(R.drawable.ic_fa_lock_open)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
             visibilityLock.contentDescription = "Hide camera controls"
             topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
