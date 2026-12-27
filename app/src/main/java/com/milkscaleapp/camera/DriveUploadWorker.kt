@@ -42,19 +42,29 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (account.isBlank() && githubToken.isNullOrBlank()) {
                 throw IOException("Connect Google Drive or GitHub before uploading videos")
             }
+            setProgressAsync(Data.Builder()
+                .putInt("progress", 0)
+                .putBoolean("drive_done", stagePrefs.getBoolean(driveKey, false) || account.isBlank())
+                .putBoolean("github_done", stagePrefs.getBoolean(githubKey, false) || githubToken.isNullOrBlank())
+                .build())
 
             if (account.isNotBlank() && !stagePrefs.getBoolean(driveKey, false)) {
                 val ok = DriveUploader.upload(
                     applicationContext, clip, account,
                     onProgress = { percent ->
                         val shown = if (githubToken.isNullOrBlank()) percent else percent / 2
-                        setProgressAsync(Data.Builder().putInt("progress", shown).build())
+                        setProgressAsync(Data.Builder().putInt("progress", shown)
+                            .putBoolean("drive_done", false)
+                            .putBoolean("github_done", stagePrefs.getBoolean(githubKey, false) || githubToken.isNullOrBlank()).build())
                         notifyProgress(shown)
                     },
                     shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) }
                 )
                 if (!ok) throw IOException("Google Drive upload did not complete")
                 stagePrefs.edit().putBoolean(driveKey, true).apply()
+                setProgressAsync(Data.Builder().putInt("progress", if (githubToken.isNullOrBlank()) 100 else 50)
+                    .putBoolean("drive_done", true)
+                    .putBoolean("github_done", githubToken.isNullOrBlank() || stagePrefs.getBoolean(githubKey, false)).build())
             }
 
             if (!githubToken.isNullOrBlank() && !stagePrefs.getBoolean(githubKey, false)) {
@@ -63,12 +73,17 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
                     clip, githubToken,
                     onProgress = { percent ->
                         val shown = if (account.isBlank()) percent else 50 + percent / 2
-                        setProgressAsync(Data.Builder().putInt("progress", shown).build())
+                        setProgressAsync(Data.Builder().putInt("progress", shown)
+                            .putBoolean("drive_done", account.isBlank() || stagePrefs.getBoolean(driveKey, false))
+                            .putBoolean("github_done", false).build())
                         notifyProgress(shown)
                     },
                     shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) }
                 )
                 stagePrefs.edit().putBoolean(githubKey, true).apply()
+                setProgressAsync(Data.Builder().putInt("progress", 100)
+                    .putBoolean("drive_done", account.isBlank() || stagePrefs.getBoolean(driveKey, false))
+                    .putBoolean("github_done", true).build())
             }
 
             if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
