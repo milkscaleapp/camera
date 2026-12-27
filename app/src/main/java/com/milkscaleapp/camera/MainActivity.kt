@@ -542,7 +542,7 @@ class MainActivity : AppCompatActivity() {
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.text = if (connected) "△✓" else "△"
         drive.visibility = android.view.View.VISIBLE
-        drive.text = if (connected) "☁✓" else "☁"
+        drive.text = if (connected) "△✓" else "△"
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
     }
 
