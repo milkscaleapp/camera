@@ -386,7 +386,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateGitHubLabel() {
         if (::github.isInitialized) {
             val connected = !GitHubTokenStore.get(this).isNullOrBlank()
-            github.text = if (connected) "✓" else "GH"
+            github.text = if (connected) "▤✓" else "▤"
             github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
         }
     }
@@ -540,7 +540,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateDriveLabel() {
         val account = GoogleSignIn.getLastSignedInAccount(this)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-        drive.text = if (connected) "☁✓" else "☁"
+        drive.text = if (connected) "△✓" else "△"
         drive.visibility = android.view.View.VISIBLE
         drive.text = if (connected) "☁✓" else "☁"
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
@@ -745,7 +745,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateOfflineButton() {
         if (!::offlineButton.isInitialized) return
         val count = File(filesDir, "offline_videos").listFiles()?.count { it.isFile && !it.name.endsWith(".part") } ?: 0
-        offlineButton.text = if (count > 0) "⬇$count" else "⬇"
+        offlineButton.text = if (count > 0) "▣$count" else "▣"
         offlineButton.contentDescription = "$count offline videos"
     }
 
