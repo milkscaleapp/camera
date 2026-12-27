@@ -886,6 +886,9 @@ class MainActivity : AppCompatActivity() {
             latestUploadInfos=infos
             if(uploadQueueDialogIsShowing() && uploadQueueModeQueue && uploadQueueSection!="phone") renderUploadQueue(infos,uploadQueueSection)
         }
+        WorkManager.getInstance(this).getWorkInfosByTagLiveData("offline_video_sync").observe(this) { infos ->
+            if(uploadQueueDialogIsShowing() && uploadQueueModeQueue && uploadQueueSection=="phone") renderPhoneQueue(list,infos)
+        }
         render()
     }
     private var uploadQueueDialog: AlertDialog? = null
@@ -1035,8 +1038,13 @@ class MainActivity : AppCompatActivity() {
                     !cancelPrefs.getBoolean(info.id.toString(), false)
             }
             .sortedWith(compareBy<androidx.work.WorkInfo> { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id.toString() })
+        val allQueuedNames = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
+            .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
-        if (visibleInfos.isEmpty() && pendingFiles.isEmpty()) {
+        val cancelledNames = infos.filter { info -> cancelPrefs.getBoolean(info.id.toString(), false) && (info.tags.any { it == "upload_target:$target" } || (info.tags.none { it.startsWith("upload_target:") } && (if(target=="drive") info.inputData.getString("account").orEmpty().isNotBlank() else !GitHubTokenStore.get(this).isNullOrBlank()))) }
+            .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
+        val untrackedPending = pendingFiles.filter { it.name !in allQueuedNames && it.name !in cancelledNames }
+        if (visibleInfos.isEmpty() && untrackedPending.isEmpty()) {
             list.addView(label("No videos in queue", 13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(4), dp(14), dp(4), dp(14)) })
             return
         }
@@ -1050,12 +1058,9 @@ class MainActivity : AppCompatActivity() {
                 list, name, videoMeta(file), shownPercent, fileSizeLabel(file)
             ) { confirmCancelUpload(name, info.id, file, target) }
         }
-        val cancelledNames = infos.filter { cancelPrefs.getBoolean(it.id.toString(), false) }
-            .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }
-            .toSet()
-        pendingFiles.filter { it.name !in knownNames && it.name !in cancelledNames }.forEach { file ->
+        untrackedPending.forEach { file ->
             addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file)) {
-                confirmCancelUpload(file.name, null, file)
+                confirmCancelUpload(file.name, null, file, target)
             }
         }
     }
@@ -1205,9 +1210,8 @@ class MainActivity : AppCompatActivity() {
         rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex) { playVideoSource(row.first,row.second) } }
     }
 
-    private fun renderPhoneQueue(list: LinearLayout) {
+    private fun renderPhoneQueue(list: LinearLayout, infos: List<androidx.work.WorkInfo> = WorkManager.getInstance(this).getWorkInfosByTagLiveData("offline_video_sync").value.orEmpty()) {
         list.removeAllViews()
-        val infos=WorkManager.getInstance(this).getWorkInfosByTagLiveData("offline_video_sync").value.orEmpty()
         val active=infos.lastOrNull { it.state==androidx.work.WorkInfo.State.RUNNING || it.state==androidx.work.WorkInfo.State.ENQUEUED || it.state==androidx.work.WorkInfo.State.BLOCKED }
         if(active==null) {
             list.addView(label("Phone par abhi koi video download pending nahi hai.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(6),dp(14),dp(6),dp(14)) })
@@ -1272,6 +1276,14 @@ class MainActivity : AppCompatActivity() {
 
     // Finalize the current short clip when the user leaves the app or presses Back.
     // WorkManager keeps the upload queued after this Activity is gone.
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 704 && uploadQueueDialogIsShowing() && uploadQueueSection == "phone" && !uploadQueueModeQueue) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) loadPhoneDocuments()
+            else Toast.makeText(this, "Video access permission nahi mili.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onStop() {
         appLeaving = true
         if (recording != null) {
