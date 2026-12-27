@@ -1033,7 +1033,8 @@ class MainActivity : AppCompatActivity() {
             .filter { info ->
                 val destinations = info.tags.filter { it.startsWith("upload_target:") }.map { it.removePrefix("upload_target:") }
                 val belongs = if (destinations.isNotEmpty()) target in destinations else if (target == "drive") info.inputData.getString("account").orEmpty().isNotBlank() else !GitHubTokenStore.get(this).isNullOrBlank()
-                belongs && info.state != androidx.work.WorkInfo.State.SUCCEEDED &&
+                belongs && !info.progress.getBoolean(if (target == "drive") "drive_done" else "github_done", false) &&
+                    info.state != androidx.work.WorkInfo.State.SUCCEEDED &&
                     info.state != androidx.work.WorkInfo.State.CANCELLED &&
                     !cancelPrefs.getBoolean(info.id.toString(), false)
             }
