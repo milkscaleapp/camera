@@ -1032,7 +1032,7 @@ class MainActivity : AppCompatActivity() {
         val visibleInfos = infos
             .filter { info ->
                 val destinations = info.tags.filter { it.startsWith("upload_target:") }.map { it.removePrefix("upload_target:") }
-                val belongs = if (destinations.isNotEmpty()) target in destinations else if (target == "drive") info.inputData.getString("account").orEmpty().isNotBlank() else !GitHubTokenStore.get(this).isNullOrBlank()
+                val belongs = if (destinations.isNotEmpty()) target in destinations else true
                 belongs && !info.progress.getBoolean(if (target == "drive") "drive_done" else "github_done", false) &&
                     info.state != androidx.work.WorkInfo.State.SUCCEEDED &&
                     info.state != androidx.work.WorkInfo.State.CANCELLED &&
@@ -1042,7 +1042,7 @@ class MainActivity : AppCompatActivity() {
         val allQueuedNames = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
             .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
-        val cancelledNames = infos.filter { info -> cancelPrefs.getBoolean(info.id.toString(), false) && (info.tags.any { it == "upload_target:$target" } || (info.tags.none { it.startsWith("upload_target:") } && (if(target=="drive") info.inputData.getString("account").orEmpty().isNotBlank() else !GitHubTokenStore.get(this).isNullOrBlank()))) }
+        val cancelledNames = infos.filter { info -> cancelPrefs.getBoolean(info.id.toString(), false) && (info.tags.any { it == "upload_target:$target" } || info.tags.none { it.startsWith("upload_target:") }) }
             .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         val untrackedPending = pendingFiles.filter { it.name !in allQueuedNames && it.name !in cancelledNames }
         if (visibleInfos.isEmpty() && untrackedPending.isEmpty()) {
