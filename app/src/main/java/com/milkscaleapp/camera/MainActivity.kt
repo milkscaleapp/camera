@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
         queueButton = action("☷") { showUploadQueue("drive", true) }.apply {
             contentDescription = "Show video upload queue"
         }
-        offlineButton = action("⬇") { showOfflineVideos() }.apply {
+        offlineButton = action("⬇") { showUploadQueue("phone", true) }.apply {
             contentDescription = "Offline videos"
         }
         github = action("GH") { if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
@@ -1207,6 +1207,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch(e:Exception) { list.addView(label("Documents folder read nahi ho paya: " + e.message,12f).apply { setTextColor(Color.RED) }); return }
+        val offlineFolder=File(filesDir,"offline_videos")
+        offlineFolder.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.forEach { file ->
+            rows.add(Triple(Uri.fromFile(file),file.name,"Offline download • " + android.text.format.Formatter.formatShortFileSize(this,file.length())))
+        }
         if(rows.isEmpty()) { list.addView(label("Documents folder me koi video nahi mili.",13f).apply { setTextColor(Color.GRAY); setPadding(dp(6),dp(16),dp(6),dp(16)) }); return }
         rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex) { playVideoSource(row.first,row.second) } }
     }
