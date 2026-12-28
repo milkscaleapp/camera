@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity() {
         }.apply {
             contentDescription = "Hide camera controls; long press to show hidden controls"
             setPadding(dp(7), dp(7), dp(7), dp(7))
-            setFontAwesomeIcon(this, R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_lock_open)
             setOnLongClickListener {
                 if (topActionGroup.visibility != android.view.View.VISIBLE) toggleTopActions()
                 true
@@ -175,8 +175,8 @@ class MainActivity : AppCompatActivity() {
         }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(brand, LinearLayout.LayoutParams(0, dp(42), 1f))
+            gravity = Gravity.CENTER
+            addView(brand.apply { gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, dp(42), 1f))
             addView(internetStatus, LinearLayout.LayoutParams(dp(26), dp(42)))
             addView(topActionGroup, LinearLayout.LayoutParams(-2, dp(42)))
             addView(visibilityLock, LinearLayout.LayoutParams(dp(42), dp(42)))
@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
             }
             true
         }
-        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(6), 0, dp(2)) }
+        val previewParams = LinearLayout.LayoutParams(-1, 0, 1f)
         root.addView(preview, previewParams)
         root.addView(zoomLabel, LinearLayout.LayoutParams(-1, dp(24)))
         status = label("Connect Google Drive to enable recording", 13f).apply {
@@ -363,7 +363,7 @@ class MainActivity : AppCompatActivity() {
             topActionGroup.visibility = android.view.View.VISIBLE
             topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
             visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
             topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
@@ -392,9 +392,9 @@ class MainActivity : AppCompatActivity() {
         zoomLabel.text = String.format(java.util.Locale.US, "%.1fx  •  EV %.1f", ratio, ev)
     }
 
-    private fun setFontAwesomeIcon(view: TextView, resource: Int) {
+    private fun setFontAwesomeIcon(view: TextView, resource: Int, tint: Int? = null) {
         val icon = androidx.core.content.ContextCompat.getDrawable(this, resource)?.mutate() ?: return
-        icon.setTint(if (selectedTopAction === view) Color.rgb(111, 177, 255) else Color.WHITE)
+        icon.setTint(tint ?: if (selectedTopAction === view) Color.rgb(111, 177, 255) else Color.WHITE)
         val side = dp(22)
         icon.setBounds(0, 0, side, side)
         view.text = ""
@@ -571,6 +571,12 @@ class MainActivity : AppCompatActivity() {
         queueButton.text = if (count > 0) "☷ $count" else "☷"
         queueButton.textSize = if (count > 0) 12f else 14f
         queueButton.contentDescription = if (count > 0) "$count videos waiting or uploading" else "Upload queue is empty"
+        if (::drive.isInitialized) {
+            val account = GoogleSignIn.getLastSignedInAccount(this)
+            val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
+            setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload,
+                if (count > 0) Color.rgb(255, 193, 7) else if (connected) Color.rgb(90, 220, 150) else Color.WHITE)
+        }
     }
 
     private fun registerInternetStatus() {
@@ -598,9 +604,10 @@ class MainActivity : AppCompatActivity() {
     private fun updateDriveLabel() {
         val account = GoogleSignIn.getLastSignedInAccount(this)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-        drive.text = if (connected) "△✓" else "△"
         drive.visibility = android.view.View.VISIBLE
-        drive.text = if (connected) "△✓" else "△"
+        val pending = File(filesDir, "pending_uploads").listFiles()?.count { it.isFile } ?: 0
+        setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload,
+            if (pending > 0) Color.rgb(255, 193, 7) else if (connected) Color.rgb(90, 220, 150) else Color.WHITE)
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
     }
 
@@ -803,7 +810,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateOfflineButton() {
         if (!::offlineButton.isInitialized) return
         val count = File(filesDir, "offline_videos").listFiles()?.count { it.isFile && !it.name.endsWith(".part") } ?: 0
-        offlineButton.text = if (count > 0) "▣$count" else "▣"
+        setFontAwesomeIcon(offlineButton, R.drawable.ic_fa_mobile,
+            if (count > 0) Color.rgb(120, 205, 255) else Color.WHITE)
         offlineButton.contentDescription = "$count offline videos"
     }
 
