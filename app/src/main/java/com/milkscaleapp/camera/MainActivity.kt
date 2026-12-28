@@ -983,10 +983,15 @@ class MainActivity : AppCompatActivity() {
         footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44)))
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(50)))
         dialog.show()
+        val dialogHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
         dialog.window?.apply {
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
-            setLayout(-1, (resources.displayMetrics.heightPixels * 0.78f).toInt())
+            setLayout(-1, dialogHeight)
         }
+        // AlertDialog's custom panel otherwise wraps its content when the list is short.
+        // Give the root a stable height so the weighted list fills the space above the footer.
+        content.layoutParams = android.view.ViewGroup.LayoutParams(-1, (dialogHeight - dp(76)).coerceAtLeast(dp(260)))
+        content.requestLayout()
         uploadQueueDialog=dialog; uploadQueueContainer=list
         uploadQueueSection=section; uploadQueueModeQueue=initialQueue
         fun paint(selected: TextView, other: TextView) {
