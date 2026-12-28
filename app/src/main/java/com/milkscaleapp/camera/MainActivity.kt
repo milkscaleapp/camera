@@ -379,7 +379,7 @@ class MainActivity : AppCompatActivity() {
             setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
         } else {
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
             visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
         }
     }
