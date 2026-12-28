@@ -108,7 +108,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (it[Manifest.permission.CAMERA] == true && it[Manifest.permission.RECORD_AUDIO] == true) bindCamera()
+        val cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val audioGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (cameraGranted && audioGranted) bindCamera()
         else status.text = "Camera and microphone permission are required."
     }
 
@@ -301,7 +303,8 @@ class MainActivity : AppCompatActivity() {
         controls.addView(switchButton, LinearLayout.LayoutParams(dp(64), dp(64)))
         root.addView(controls)
         setContentView(root)
-        val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        val videoPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+        val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, videoPermission)
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissions.launch(required)
         updateDriveLabel()
@@ -967,7 +970,18 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         val pageTitle = when(section) { "drive" -> "Google Drive"; "github" -> "Shared Library"; else -> "Phone Videos" }
-        val dialog = AlertDialog.Builder(this).setTitle(pageTitle).setView(content).setPositiveButton("Close",null).create()
+        val dialog = AlertDialog.Builder(this).setTitle(pageTitle).setView(content).create()
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), dp(2), dp(2))
+        }
+        val closeButton = action("CLOSE") { dialog.dismiss() }.apply {
+            setTextColor(Color.rgb(0, 121, 107))
+            setPadding(dp(14), dp(8), dp(8), dp(8))
+        }
+        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44)))
+        content.addView(footer, LinearLayout.LayoutParams(-1, dp(50)))
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
