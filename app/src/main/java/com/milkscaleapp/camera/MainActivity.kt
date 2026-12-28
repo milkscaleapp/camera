@@ -363,7 +363,7 @@ class MainActivity : AppCompatActivity() {
             topActionGroup.visibility = android.view.View.VISIBLE
             topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open_slash)
             visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
             topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
@@ -957,20 +957,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun showUploadQueue(section: String = "drive", initialQueue: Boolean = false) {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0,dp(2),0,dp(8)) }
+        val queueMode = action("Queue", {})
+        val videosMode = action("Videos", {})
+        modes.addView(queueMode, LinearLayout.LayoutParams(0,dp(46),1f).apply { setMargins(dp(2),0,dp(4),0) })
+        modes.addView(videosMode, LinearLayout.LayoutParams(0,dp(46),1f).apply { setMargins(dp(4),0,dp(2),0) })
+        content.addView(modes)
         val scroll = android.widget.ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3),dp(5),dp(3),dp(5)) }
         scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0,dp(7),0,0) }
-        val videosMode = action("Videos", {})
-        val queueMode = action("Queue", {})
-        modes.addView(videosMode, LinearLayout.LayoutParams(0,dp(42),1f).apply { setMargins(dp(2),0,dp(4),0) })
-        modes.addView(queueMode, LinearLayout.LayoutParams(0,dp(42),1f).apply { setMargins(dp(4),0,dp(2),0) })
-        content.addView(modes)
         val pageTitle = when(section) { "drive" -> "Google Drive"; "github" -> "Shared Library"; else -> "Phone Videos" }
         val dialog = AlertDialog.Builder(this).setTitle(pageTitle).setView(content).setPositiveButton("Close",null).create()
         dialog.show()
-        dialog.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
+        dialog.window?.apply {
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
+            setLayout(-1, (resources.displayMetrics.heightPixels * 0.78f).toInt())
+        }
         uploadQueueDialog=dialog; uploadQueueContainer=list
         uploadQueueSection=section; uploadQueueModeQueue=initialQueue
         fun paint(selected: TextView, other: TextView) {
