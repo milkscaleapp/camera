@@ -134,18 +134,18 @@ class MainActivity : AppCompatActivity() {
             selectTopAction(drive)
             val signed = GoogleSignIn.getLastSignedInAccount(this)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
-        }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload) }
+        }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(this, R.drawable.ic_fa_cloud_upload) }
         queueButton = action("≡") { showUploadQueue("drive", true) }.apply {
             contentDescription = "Show video upload queue"
             visibility = android.view.View.GONE
         }
         offlineButton = action("") { selectTopAction(offlineButton); showUploadQueue("phone") }.apply {
             contentDescription = "Phone Documents videos"
-            setFontAwesomeIcon(offlineButton, R.drawable.ic_fa_mobile)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_mobile)
         }
         github = action("") { selectTopAction(github); if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
             contentDescription = "GitHub shared video library"
-            setFontAwesomeIcon(github, R.drawable.ic_fa_folder_open)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_folder_open)
         }
         internetStatus = label("⚠", 19f).apply {
             gravity = Gravity.CENTER
@@ -153,7 +153,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "No internet connection"
             visibility = android.view.View.GONE
         }
-        flash = action("") { toggleFlash() }.apply { contentDescription = "Toggle flash"; setFontAwesomeIcon(flash, R.drawable.ic_fa_bolt) }
+        flash = action("") { toggleFlash() }.apply { contentDescription = "Toggle flash"; setFontAwesomeIcon(this, R.drawable.ic_fa_bolt) }
         topActionGroup = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -165,7 +165,7 @@ class MainActivity : AppCompatActivity() {
         visibilityLock = action("") { toggleTopActions() }.apply {
             contentDescription = "Hide or show camera controls"
             setPadding(dp(7), dp(7), dp(7), dp(7))
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_lock)
         }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
