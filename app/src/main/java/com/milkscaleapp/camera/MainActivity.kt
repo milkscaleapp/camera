@@ -990,7 +990,10 @@ class MainActivity : AppCompatActivity() {
         }
         // AlertDialog's custom panel otherwise wraps its content when the list is short.
         // Give the root a stable height so the weighted list fills the space above the footer.
-        content.layoutParams = android.view.ViewGroup.LayoutParams(-1, (dialogHeight - dp(76)).coerceAtLeast(dp(260)))
+        content.layoutParams = content.layoutParams?.apply {
+            width = -1
+            height = (dialogHeight - dp(76)).coerceAtLeast(dp(260))
+        } ?: android.widget.FrameLayout.LayoutParams(-1, (dialogHeight - dp(76)).coerceAtLeast(dp(260)))
         content.requestLayout()
         uploadQueueDialog=dialog; uploadQueueContainer=list
         uploadQueueSection=section; uploadQueueModeQueue=initialQueue
