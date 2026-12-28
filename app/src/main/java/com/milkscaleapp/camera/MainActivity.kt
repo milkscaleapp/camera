@@ -1391,20 +1391,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun playVideoSource(uri: Uri, title: String) {
+        // Media3 + TextureView keeps the video surface visible inside the fullscreen dialog.
         val playerDialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val videoView = android.widget.VideoView(this).apply { setBackgroundColor(Color.BLACK) }
-        val controls = android.widget.MediaController(this)
-        controls.setAnchorView(videoView); videoView.setMediaController(controls)
-        playerDialog.setContentView(videoView)
-        playerDialog.setOnDismissListener { videoView.stopPlayback() }
+        val playerView = androidx.media3.ui.PlayerView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            useController = true
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            setVideoTextureView(android.view.TextureView(this@MainActivity))
+        }
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
+        playerView.player = player
+        playerDialog.setContentView(playerView)
+        playerDialog.setOnDismissListener {
+            playerView.player = null
+            player.release()
+        }
         playerDialog.show()
         playerDialog.window?.setLayout(-1, -1)
-        videoView.setVideoURI(uri)
-        videoView.setOnPreparedListener { player -> player.isLooping = false; videoView.start() }
-        videoView.setOnErrorListener { _, _, _ ->
-            Toast.makeText(this, "Video could not be played", Toast.LENGTH_SHORT).show()
-            playerDialog.dismiss(); true
-        }
+        player.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
+        player.prepare()
+        player.playWhenReady = true
     }
 
     private fun showDriveFiles() = showUploadQueue("drive")
