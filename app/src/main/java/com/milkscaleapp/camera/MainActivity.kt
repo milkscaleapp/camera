@@ -128,8 +128,8 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(0, bars.top, 0, bars.bottom + dp(12))
             insets
         }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(28), dp(16), dp(8)) }
-        val brand = label("CAMERA", 18f)
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0) }
+        val brand = label("Camera", 18f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), 0, dp(6), 0) }
         drive = action("") {
             selectTopAction(drive)
             val signed = GoogleSignIn.getLastSignedInAccount(this)
@@ -157,34 +157,43 @@ class MainActivity : AppCompatActivity() {
         topActionGroup = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(flash, LinearLayout.LayoutParams(dp(40), dp(42)))
-            addView(offlineButton, LinearLayout.LayoutParams(dp(40), dp(42)))
-            addView(github, LinearLayout.LayoutParams(dp(40), dp(42)))
-            addView(drive, LinearLayout.LayoutParams(dp(40), dp(42)))
+            addView(flash, LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(offlineButton, LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
         }
-        visibilityLock = action("") { toggleTopActions() }.apply {
-            contentDescription = "Hide or show camera controls"
+        visibilityLock = action("") {
+            if (topActionGroup.visibility == android.view.View.VISIBLE) toggleTopActions()
+        }.apply {
+            contentDescription = "Hide camera controls; long press to show hidden controls"
             setPadding(dp(7), dp(7), dp(7), dp(7))
             setFontAwesomeIcon(this, R.drawable.ic_fa_lock)
+            setOnLongClickListener {
+                if (topActionGroup.visibility != android.view.View.VISIBLE) toggleTopActions()
+                true
+            }
         }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            addView(brand, LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(internetStatus, LinearLayout.LayoutParams(dp(26), dp(42)))
             addView(topActionGroup, LinearLayout.LayoutParams(-2, dp(42)))
-            addView(visibilityLock, LinearLayout.LayoutParams(dp(38), dp(42)))
+            addView(visibilityLock, LinearLayout.LayoutParams(dp(42), dp(42)))
         }
         topActionStrip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(3))
-            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(83, 91, 102)) }, LinearLayout.LayoutParams(-1, dp(1)))
-            addView(actionRow, LinearLayout.LayoutParams(-2, dp(42)))
-            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(83, 91, 102)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(31, 55, 112), Color.rgb(91, 48, 130), Color.rgb(25, 105, 119))
+            ).apply { setStroke(dp(1), Color.rgb(117, 170, 220)) }
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117, 170, 220)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117, 170, 220)) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
-        top.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(internetStatus, LinearLayout.LayoutParams(dp(28), dp(42)))
-        top.addView(topActionStrip, LinearLayout.LayoutParams(-2, -2))
-        root.addView(top)
+        root.addView(topActionStrip, LinearLayout.LayoutParams(-1, -2))
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -354,8 +363,8 @@ class MainActivity : AppCompatActivity() {
             topActionGroup.visibility = android.view.View.VISIBLE
             topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
-            visibilityLock.contentDescription = "Hide camera controls"
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
+            visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
             topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", false).apply()
@@ -370,8 +379,8 @@ class MainActivity : AppCompatActivity() {
             setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
         } else {
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open)
-            visibilityLock.contentDescription = "Hide camera controls"
+            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
+            visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
         }
     }
 
@@ -399,8 +408,9 @@ class MainActivity : AppCompatActivity() {
         listOf(flash, offlineButton, github, drive).forEach { button ->
             val active = selected && button === view
             button.background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(if (active) Color.rgb(38, 76, 116) else Color.TRANSPARENT)
+                cornerRadius = dp(6).toFloat()
+                setColor(if (active) Color.rgb(15, 25, 44) else Color.TRANSPARENT)
+                if (active) setStroke(dp(1), Color.rgb(176, 214, 255))
             }
             val iconRes = when (button) {
                 flash -> R.drawable.ic_fa_bolt
@@ -417,7 +427,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun action(text: String, onClick: () -> Unit) = label(text, 14f).apply {
         gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5))
-        background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(8).toFloat() }
+        background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(6).toFloat() }
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
     }
     private fun circle(color: Int, stroke: Int) = GradientDrawable().apply {
