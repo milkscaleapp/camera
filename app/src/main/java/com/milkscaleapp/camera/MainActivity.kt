@@ -1391,14 +1391,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun playVideoSource(uri: Uri, title: String) {
-        // Media3 + TextureView keeps the video surface visible inside the fullscreen dialog.
         val playerDialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val playerView = androidx.media3.ui.PlayerView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            useController = true
-            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-            setVideoTextureView(android.view.TextureView(this@MainActivity))
-        }
+        val playerView = layoutInflater.inflate(R.layout.video_player, null) as androidx.media3.ui.PlayerView
+        playerView.setBackgroundColor(Color.BLACK)
+        playerView.useController = true
+        playerView.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         val player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
         playerView.player = player
         playerDialog.setContentView(playerView)
