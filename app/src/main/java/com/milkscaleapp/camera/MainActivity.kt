@@ -407,10 +407,9 @@ class MainActivity : AppCompatActivity() {
         selectedTopAction = if (selected) view else null
         listOf(flash, offlineButton, github, drive).forEach { button ->
             val active = selected && button === view
+            // Keep the icon area visually clean: selection changes only the icon tint.
             button.background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
-                setColor(if (active) Color.rgb(15, 25, 44) else Color.TRANSPARENT)
-                if (active) setStroke(dp(1), Color.rgb(176, 214, 255))
+                setColor(Color.TRANSPARENT)
             }
             val iconRes = when (button) {
                 flash -> R.drawable.ic_fa_bolt
