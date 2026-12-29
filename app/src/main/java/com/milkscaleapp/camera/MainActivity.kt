@@ -251,13 +251,13 @@ class MainActivity : AppCompatActivity() {
         }
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
         galleryButton = action("") {
-            val galleryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
-            if (packageManager.resolveActivity(galleryIntent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
-                startActivity(galleryIntent)
+            // Open Xiaomi/Redmi Gallery directly. Do not fall back to Google Photos.
+            val miGallery = packageManager.getLaunchIntentForPackage("com.miui.gallery")
+            if (miGallery != null) {
+                miGallery.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(miGallery)
             } else {
-                val pickVideo = Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply { type = "video/*" }
-                if (packageManager.resolveActivity(pickVideo, PackageManager.MATCH_DEFAULT_ONLY) != null) startActivity(pickVideo)
-                else Toast.makeText(this, "No Gallery app is available on this phone.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Phone ki Gallery app nahi mili. Google Photos nahi khola gaya.", Toast.LENGTH_LONG).show()
             }
         }.apply {
             gravity = Gravity.CENTER
@@ -427,7 +427,7 @@ class MainActivity : AppCompatActivity() {
     private fun iconWithGreenBase(button: android.view.View): FrameLayout = FrameLayout(this).apply {
         addView(button, FrameLayout.LayoutParams(-1, -1))
         val indicator = android.view.View(this@MainActivity).apply {
-            background = GradientDrawable().apply { setColor(Color.RED); cornerRadius = dp(2).toFloat() }
+            background = GradientDrawable().apply { setColor(Color.RED); cornerRadius = dp(8).toFloat() }
         }
         when (button) {
             offlineButton -> phoneBase = indicator
@@ -442,13 +442,22 @@ class MainActivity : AppCompatActivity() {
     private fun updateConnectionIndicators() {
         if (::phoneBase.isInitialized) {
             val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
-            phoneBase.setBackgroundColor(if (ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED) Color.rgb(65,220,130) else Color.RED)
+            phoneBase.background = GradientDrawable().apply {
+                setColor(if (ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED) Color.rgb(65,220,130) else Color.RED)
+                cornerRadius = dp(8).toFloat()
+            }
         }
-        if (::githubBase.isInitialized) githubBase.setBackgroundColor(if (!GitHubTokenStore.get(this).isNullOrBlank()) Color.rgb(65,220,130) else Color.RED)
+        if (::githubBase.isInitialized) githubBase.background = GradientDrawable().apply {
+            setColor(if (!GitHubTokenStore.get(this).isNullOrBlank()) Color.rgb(65,220,130) else Color.RED)
+            cornerRadius = dp(8).toFloat()
+        }
         if (::driveBase.isInitialized) {
             val account = GoogleSignIn.getLastSignedInAccount(this)
             val ok = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-            driveBase.setBackgroundColor(if (ok) Color.rgb(65,220,130) else Color.RED)
+            driveBase.background = GradientDrawable().apply {
+                setColor(if (ok) Color.rgb(65,220,130) else Color.RED)
+                cornerRadius = dp(8).toFloat()
+            }
         }
     }
     private fun circle(color: Int, stroke: Int) = GradientDrawable().apply {
@@ -1346,12 +1355,17 @@ class MainActivity : AppCompatActivity() {
         }
         val rows=mutableListOf<Triple<Uri,String,String>>()
         try {
-            val projection=arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.SIZE,MediaStore.Video.Media.DATE_MODIFIED)
+            // Refresh MediaStore on every open and ignore stale records for deleted files.
+            val dataColumn = MediaStore.Video.Media.DATA
+            val projection=arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.SIZE,MediaStore.Video.Media.DATE_MODIFIED,dataColumn)
             val selection=MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?"
             contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,projection,selection,arrayOf("Documents/%"),MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { cursor ->
                 val idCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID); val nameCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
                 val sizeCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE); val dateCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
+                val pathCol=cursor.getColumnIndexOrThrow(dataColumn)
                 while(cursor.moveToNext()) {
+                    val path=cursor.getString(pathCol)
+                    if (path.isNullOrBlank() || !File(path).isFile) continue
                     val id=cursor.getLong(idCol); val name=cursor.getString(nameCol) ?: "Video"
                     val size=android.text.format.Formatter.formatShortFileSize(this,cursor.getLong(sizeCol))
                     val date=java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a",java.util.Locale.getDefault()).format(java.util.Date(cursor.getLong(dateCol)*1000L))
@@ -1441,6 +1455,13 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 704 && uploadQueueDialogIsShowing() && uploadQueueSection == "phone" && !uploadQueueModeQueue) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) loadPhoneDocuments()
             else Toast.makeText(this, "Video access permission was not granted.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (uploadQueueDialogIsShowing() && uploadQueueSection == "phone" && !uploadQueueModeQueue) {
+            loadPhoneDocuments()
         }
     }
 
