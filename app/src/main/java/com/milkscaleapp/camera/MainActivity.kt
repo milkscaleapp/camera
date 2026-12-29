@@ -827,7 +827,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUploadQueue(section: String = "drive", initialQueue: Boolean = false) {
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(4))
+        }
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0,dp(2),0,dp(8)) }
         val queueMode = action("Queue", {})
         val videosMode = action("Videos", {})
@@ -857,12 +860,13 @@ class MainActivity : AppCompatActivity() {
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
             setLayout(-1, dialogHeight)
         }
-        // AlertDialog's custom panel otherwise wraps its content when the list is short.
-        // Give the root a stable height so the weighted list fills the space above the footer.
+        // Keep the queue content within the dialog's available area (below its title).
+        // The weighted list takes the remaining height and the Close action stays at bottom-right.
+        val availableContentHeight = (dialogHeight - dp(72)).coerceAtLeast(dp(260))
         content.layoutParams = content.layoutParams?.apply {
             width = -1
-            height = (dialogHeight - dp(76)).coerceAtLeast(dp(260))
-        } ?: android.widget.FrameLayout.LayoutParams(-1, (dialogHeight - dp(76)).coerceAtLeast(dp(260)))
+            height = availableContentHeight
+        } ?: android.widget.FrameLayout.LayoutParams(-1, availableContentHeight)
         content.requestLayout()
         uploadQueueDialog=dialog; uploadQueueContainer=list
         uploadQueueSection=section; uploadQueueModeQueue=initialQueue
@@ -1216,10 +1220,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderPhoneQueue(list: LinearLayout, infos: List<androidx.work.WorkInfo> = emptyList()) {
         list.removeAllViews()
-        list.addView(label("Phone में कोई Library video download नहीं होता। Documents के videos सीधे यहीं Videos tab में मिलेंगे।",13f).apply {
-            setTextColor(Color.DKGRAY)
-            setPadding(dp(6),dp(14),dp(6),dp(14))
-        })
+        list.gravity = Gravity.CENTER
+        list.addView(label("No video in queue", 14f).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.GRAY)
+            setPadding(dp(6), dp(14), dp(6), dp(14))
+        }, LinearLayout.LayoutParams(-1, -2))
     }
     private fun openPhoneVideoPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
