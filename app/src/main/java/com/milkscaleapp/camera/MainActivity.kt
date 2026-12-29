@@ -260,23 +260,25 @@ class MainActivity : AppCompatActivity() {
         val previewParams = LinearLayout.LayoutParams(-1, 0, 1f)
         val previewFrame = FrameLayout(this).apply {
             addView(preview, FrameLayout.LayoutParams(-1, -1))
-            flash.setPadding(dp(10), dp(10), dp(10), dp(10))
-            val flashParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END)
-            flashParams.topMargin = dp(12)
-            flashParams.marginEnd = dp(12)
-            addView(flash, flashParams)
         }
         root.addView(previewFrame, previewParams)
-        root.addView(zoomLabel, LinearLayout.LayoutParams(-1, dp(24)))
         status = label("Connect Google Drive to enable recording", 13f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(12))
         }
-        root.addView(status)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        galleryButton = action("") { showUploadQueue("phone") }.apply {
+        galleryButton = action("") {
+            val pickVideo = Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply {
+                type = "video/*"
+            }
+            try {
+                startActivity(pickVideo)
+            } catch (_: Exception) {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), "Open Gallery"))
+            }
+        }.apply {
             gravity = Gravity.CENTER
-            contentDescription = "Open gallery"
+            contentDescription = "Open phone Gallery app"
             setFontAwesomeIcon(this, R.drawable.ic_fa_image_landscape)
         }
         record = TextView(this).apply {
@@ -288,9 +290,10 @@ class MainActivity : AppCompatActivity() {
             }
             visibility = android.view.View.VISIBLE
         }
-        switchButton = label("⇄", 25f).apply {
+        switchButton = action("").apply {
             gravity = Gravity.CENTER
-            background = circle(Color.argb(105, 20, 20, 20), dp(1))
+            background = null
+            setFontAwesomeIcon(this, R.drawable.ic_fa_camera_rotate)
             contentDescription = "Switch front/back camera"
             isClickable = true
             isFocusable = true
@@ -315,7 +318,20 @@ class MainActivity : AppCompatActivity() {
         controls.addView(galleryButton, LinearLayout.LayoutParams(dp(64), dp(64)))
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
         controls.addView(switchButton, LinearLayout.LayoutParams(dp(64), dp(64)))
-        root.addView(controls)
+        val lowerPanel = FrameLayout(this).apply {
+            val content = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(zoomLabel, LinearLayout.LayoutParams(-1, dp(24)))
+                addView(status)
+                addView(controls)
+            }
+            addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            flash.setPadding(dp(10), dp(10), dp(10), dp(10))
+            val flashParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END)
+            flashParams.marginEnd = dp(8)
+            addView(flash, flashParams)
+        }
+        root.addView(lowerPanel, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         val videoPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, videoPermission)
