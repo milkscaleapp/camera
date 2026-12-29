@@ -31,6 +31,22 @@ object GitHubReleaseUploader {
         }
     }
 
+    fun listExistingVideoNames(token: String): List<String> {
+        val conn = request("GET", "$API/repos/$REPO/releases/tags/$RELEASE_TAG", token)
+        try {
+            val code = conn.responseCode
+            val body = readBody(conn)
+            if (code == 404) return emptyList()
+            if (code !in 200..299) throw IOException("GitHub video list HTTP $code: $body")
+            val assets = JSONObject(body).optJSONArray("assets") ?: return emptyList()
+            return (0 until assets.length()).mapNotNull { index ->
+                assets.optJSONObject(index)?.optString("name")?.takeIf { !it.isNullOrBlank() }
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun upload(
         file: File,
         token: String,
