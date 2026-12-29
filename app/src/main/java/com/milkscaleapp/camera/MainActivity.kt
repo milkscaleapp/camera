@@ -73,7 +73,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var switchButton: TextView
     private lateinit var topActionGroup: LinearLayout
     private lateinit var topActionStrip: LinearLayout
-    private lateinit var visibilityLock: TextView
+    private lateinit var phoneBase: android.view.View
+    private lateinit var githubBase: android.view.View
+    private lateinit var driveBase: android.view.View
     private var selectedTopAction: TextView? = null
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
@@ -164,45 +166,26 @@ class MainActivity : AppCompatActivity() {
             addView(iconWithGreenBase(github), LinearLayout.LayoutParams(dp(42), dp(42)))
             addView(iconWithGreenBase(drive), LinearLayout.LayoutParams(dp(42), dp(42)))
         }
-        visibilityLock = action("") {
-            if (topActionGroup.visibility == android.view.View.VISIBLE) toggleTopActions()
-        }.apply {
-            contentDescription = "Hide camera controls; long press to show hidden controls"
-            setPadding(dp(7), dp(7), dp(7), dp(7))
-            setFontAwesomeIcon(this, R.drawable.ic_fa_lock_open)
-            setOnLongClickListener {
-                if (topActionGroup.visibility != android.view.View.VISIBLE) toggleTopActions()
-                true
-            }
-        }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             addView(brand.apply { gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, dp(42), 1f))
             addView(internetStatus, LinearLayout.LayoutParams(dp(26), dp(42)))
             addView(topActionGroup, LinearLayout.LayoutParams(-2, dp(42)))
-            addView(visibilityLock, LinearLayout.LayoutParams(dp(42), dp(42)))
         }
         topActionStrip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(3))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(31, 55, 112), Color.rgb(91, 48, 130), Color.rgb(25, 105, 119))
-            ).apply { setStroke(dp(1), Color.rgb(117, 170, 220)) }
-            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117, 170, 220)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(31,55,112), Color.rgb(91,48,130), Color.rgb(25,105,119)))
+                .apply { setStroke(dp(1), Color.rgb(117,170,220)) }
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117,170,220)) }, LinearLayout.LayoutParams(-1, dp(1)))
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
-            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117, 170, 220)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117,170,220)) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         topActionStrip.isLongClickable = true
-        topActionStrip.setOnLongClickListener {
-            if (topActionGroup.visibility != android.view.View.VISIBLE) {
-                visibilityLock.visibility = android.view.View.VISIBLE
-                toggleTopActions()
-            }
-            true
-        }
+        topActionStrip.setOnLongClickListener { toggleTopActions(); true }
         root.addView(topActionStrip, LinearLayout.LayoutParams(-1, -2))
         preview = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -268,17 +251,13 @@ class MainActivity : AppCompatActivity() {
         }
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
         galleryButton = action("") {
-            val pickVideo = Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply {
-                type = "video/*"
-            }
-            try {
-                startActivity(Intent.createChooser(pickVideo, "Open videos with"))
-            } catch (_: android.content.ActivityNotFoundException) {
-                val openDocument = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = "video/*"
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                }
-                startActivity(Intent.createChooser(openDocument, "Choose a video app"))
+            val galleryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
+            if (packageManager.resolveActivity(galleryIntent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+                startActivity(galleryIntent)
+            } else {
+                val pickVideo = Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply { type = "video/*" }
+                if (packageManager.resolveActivity(pickVideo, PackageManager.MATCH_DEFAULT_ONLY) != null) startActivity(pickVideo)
+                else Toast.makeText(this, "No Gallery app is available on this phone.", Toast.LENGTH_SHORT).show()
             }
         }.apply {
             gravity = Gravity.CENTER
@@ -347,6 +326,7 @@ class MainActivity : AppCompatActivity() {
         enqueueOfflineVideoSync()
         updateOfflineButton()
         restoreTopActionsVisibility()
+        updateConnectionIndicators()
         registerInternetStatus()
         fetchOnlineUiConfig()
     }
@@ -378,45 +358,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleTopActions() {
-        if (!::topActionGroup.isInitialized || !::visibilityLock.isInitialized) return
+        if (!::topActionGroup.isInitialized) return
         val hiding = topActionGroup.visibility == android.view.View.VISIBLE
-        val distance = (topActionGroup.width + dp(18)).toFloat()
         if (hiding) {
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
-            visibilityLock.contentDescription = "Show camera controls"
-            topActionGroup.animate().translationX(distance).alpha(0f).setDuration(650L)
-                .setInterpolator(android.view.animation.AccelerateInterpolator())
-                .withEndAction {
-                    topActionGroup.visibility = android.view.View.GONE
-                    visibilityLock.visibility = android.view.View.GONE
-                    getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", true).apply()
-                }.start()
+            topActionGroup.animate().alpha(0f).setDuration(220L)
+                .withEndAction { topActionGroup.visibility = android.view.View.GONE }.start()
         } else {
-            visibilityLock.visibility = android.view.View.VISIBLE
             topActionGroup.visibility = android.view.View.VISIBLE
-            topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open_slash)
-            visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
-            topActionGroup.animate().translationX(0f).alpha(1f).setDuration(850L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", false).apply()
+            topActionGroup.animate().alpha(1f).setDuration(260L).start()
         }
+        getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", hiding).apply()
     }
 
     private fun restoreTopActionsVisibility() {
-        if (!::topActionGroup.isInitialized || !::visibilityLock.isInitialized) return
+        if (!::topActionGroup.isInitialized) return
         val hidden = getSharedPreferences("camera_ui", MODE_PRIVATE).getBoolean("top_actions_hidden", false)
-        if (hidden) {
-            topActionGroup.visibility = android.view.View.GONE
-            visibilityLock.visibility = android.view.View.GONE
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
-            visibilityLock.contentDescription = "Show camera controls"
-        } else {
-            visibilityLock.visibility = android.view.View.VISIBLE
-            setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open_slash)
-            visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
-        }
+        topActionGroup.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
+        topActionGroup.alpha = 1f
     }
 
     private fun updateZoomLabel() {
@@ -467,12 +426,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun iconWithGreenBase(button: android.view.View): FrameLayout = FrameLayout(this).apply {
         addView(button, FrameLayout.LayoutParams(-1, -1))
-        addView(android.view.View(this@MainActivity).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(65, 220, 130))
-                cornerRadius = dp(2).toFloat()
-            }
-        }, FrameLayout.LayoutParams(dp(22), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        val indicator = android.view.View(this@MainActivity).apply {
+            background = GradientDrawable().apply { setColor(Color.RED); cornerRadius = dp(2).toFloat() }
+        }
+        when (button) {
+            offlineButton -> phoneBase = indicator
+            github -> githubBase = indicator
+            drive -> driveBase = indicator
+        }
+        val params = FrameLayout.LayoutParams(dp(22), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        params.bottomMargin = dp(7)
+        addView(indicator, params)
+    }
+
+    private fun updateConnectionIndicators() {
+        if (::phoneBase.isInitialized) {
+            val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+            phoneBase.setBackgroundColor(if (ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED) Color.rgb(65,220,130) else Color.RED)
+        }
+        if (::githubBase.isInitialized) githubBase.setBackgroundColor(if (!GitHubTokenStore.get(this).isNullOrBlank()) Color.rgb(65,220,130) else Color.RED)
+        if (::driveBase.isInitialized) {
+            val account = GoogleSignIn.getLastSignedInAccount(this)
+            val ok = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
+            driveBase.setBackgroundColor(if (ok) Color.rgb(65,220,130) else Color.RED)
+        }
     }
     private fun circle(color: Int, stroke: Int) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color); setStroke(stroke, Color.WHITE)
@@ -490,6 +467,9 @@ class MainActivity : AppCompatActivity() {
             val connected = !GitHubTokenStore.get(this).isNullOrBlank()
             setFontAwesomeIcon(github, R.drawable.ic_fa_folder_open)
             github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
+        updateConnectionIndicators()
+    }
+
         }
     }
 
@@ -652,6 +632,9 @@ class MainActivity : AppCompatActivity() {
         val pending = File(filesDir, "pending_uploads").listFiles()?.count { it.isFile } ?: 0
         setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload, Color.WHITE)
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
+        updateConnectionIndicators()
+    }
+
     }
 
     private fun bindCamera() {
@@ -855,6 +838,9 @@ class MainActivity : AppCompatActivity() {
         val count = File(filesDir, "offline_videos").listFiles()?.count { it.isFile && !it.name.endsWith(".part") } ?: 0
         setFontAwesomeIcon(offlineButton, R.drawable.ic_fa_mobile, Color.WHITE)
         offlineButton.contentDescription = "$count offline videos"
+        updateConnectionIndicators()
+    }
+
     }
 
     private fun showOfflineVideos() {
