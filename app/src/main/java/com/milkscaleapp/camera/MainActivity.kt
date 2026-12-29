@@ -106,9 +106,6 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (recording != null) {
                 val sec = ((accumulatedDurationMs + System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
-                val prefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                val created = prefs.getInt("created", 0)
-                val uploaded = prefs.getInt("uploaded", 0)
                 zoomLabel.text = "%02d:%02d".format(sec / 60, sec % 60)
                 handler.postDelayed(this, 1000)
             }
@@ -391,11 +388,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateZoomLabel() {
-        val ratio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
-        val state = camera?.cameraInfo?.exposureState
-        val index = state?.exposureCompensationIndex ?: 0
-        val ev = if (state != null) index * state.exposureCompensationStep.toFloat() else 0f
-        zoomLabel.text = String.format(java.util.Locale.US, "%.1fx  •  EV %.1f", ratio, ev)
+        if (recording == null) zoomLabel.text = "00:00"
     }
 
     private fun setFontAwesomeIcon(view: TextView, resource: Int, tint: Int? = null) {
@@ -1035,6 +1028,7 @@ class MainActivity : AppCompatActivity() {
         meta: String,
         progress: Int = 0,
         sizeText: String = "Size unavailable",
+        progressText: String? = null,
         onTap: (() -> Unit)? = null
     ) {
         val row = LinearLayout(this).apply {
@@ -1062,7 +1056,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(label("$progress% of $sizeText", 10.5f).apply {
+        heading.addView(label(progressText ?: "$progress% of $sizeText", 10.5f).apply {
             setTextColor(Color.rgb(76, 83, 94))
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -1156,10 +1150,15 @@ class MainActivity : AppCompatActivity() {
             val name = info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") ?: "Video file"
             val file = pendingFiles.firstOrNull { it.name == name }
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
-            // Show live transfer percentage and total file size together on the right.
-            val shownPercent = if (info.state == androidx.work.WorkInfo.State.RUNNING) percent else 0
+            val running = info.state == androidx.work.WorkInfo.State.RUNNING
+            val bytesSent = info.progress.getLong("bytes_sent", 0L)
+            val bytesTotal = info.progress.getLong("bytes_total", 0L)
+            val progressText = if (running && bytesTotal > 0L)
+                String.format(java.util.Locale.US, "%.1f / %.1f MB", bytesSent / 1_000_000.0, bytesTotal / 1_000_000.0)
+            else null
+            val shownPercent = if (running) percent else 0
             addVideoCard(
-                list, name, videoMeta(file), shownPercent, fileSizeLabel(file)
+                list, name, videoMeta(file), shownPercent, fileSizeLabel(file), progressText
             ) { confirmCancelUpload(name, info.id, file, target) }
         }
         untrackedPending.forEach { file ->
