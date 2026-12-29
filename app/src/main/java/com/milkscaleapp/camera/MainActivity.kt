@@ -467,9 +467,7 @@ class MainActivity : AppCompatActivity() {
             val connected = !GitHubTokenStore.get(this).isNullOrBlank()
             setFontAwesomeIcon(github, R.drawable.ic_fa_folder_open)
             github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
-        updateConnectionIndicators()
-    }
-
+            updateConnectionIndicators()
         }
     }
 
@@ -633,8 +631,6 @@ class MainActivity : AppCompatActivity() {
         setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload, Color.WHITE)
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
         updateConnectionIndicators()
-    }
-
     }
 
     private fun bindCamera() {
@@ -839,8 +835,6 @@ class MainActivity : AppCompatActivity() {
         setFontAwesomeIcon(offlineButton, R.drawable.ic_fa_mobile, Color.WHITE)
         offlineButton.contentDescription = "$count offline videos"
         updateConnectionIndicators()
-    }
-
     }
 
     private fun showOfflineVideos() {
