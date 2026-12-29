@@ -268,11 +268,18 @@ class MainActivity : AppCompatActivity() {
         }
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
         galleryButton = action("") {
-            val pickVideo = Intent(Intent.ACTION_GET_CONTENT).apply {
+            val pickVideo = Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply {
                 type = "video/*"
-                addCategory(Intent.CATEGORY_OPENABLE)
             }
-            startActivity(Intent.createChooser(pickVideo, "Choose an app"))
+            try {
+                startActivity(Intent.createChooser(pickVideo, "Open videos with"))
+            } catch (_: android.content.ActivityNotFoundException) {
+                val openDocument = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    type = "video/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                startActivity(Intent.createChooser(openDocument, "Choose a video app"))
+            }
         }.apply {
             gravity = Gravity.CENTER
             contentDescription = "Open phone Gallery app"
