@@ -1009,7 +1009,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { onTap() }
             }
         }
-        row.addView(VideoFileIcon(this, paused), LinearLayout.LayoutParams(dp(32), dp(38)))
+        row.addView(VideoFileIcon(this, paused, durationForFile(File(filesDir, "pending_uploads/$name"))), LinearLayout.LayoutParams(dp(32), dp(38)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, 0, 0)
@@ -1057,7 +1057,7 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             setOnClickListener { onClick?.invoke() }
         }
-        val videoIcon = VideoFileIcon(this)
+        val videoIcon = VideoFileIcon(this, false, durationText)
         row.addView(videoIcon, LinearLayout.LayoutParams(dp(32), dp(38)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1074,14 +1074,6 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
         })
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-        val duration = label(durationText, 14f).apply {
-            setTextColor(Color.rgb(65, 72, 82))
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(8), 0, dp(3), 0)
-            minWidth = dp(44)
-        }
-        row.addView(duration, LinearLayout.LayoutParams(-2, -1))
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
         if (!last) list.addView(android.view.View(this).apply {
             setBackgroundColor(Color.rgb(225, 228, 232))
@@ -1231,17 +1223,16 @@ class MainActivity : AppCompatActivity() {
                             setPadding(0, dp(10), 0, dp(10)); isClickable = true; isFocusable = true
                             setOnClickListener { playVideoSource(Uri.parse(download), name) }
                         }
-                        row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(32), dp(38)))
+                        val videoIcon = VideoFileIcon(this)
+                        row.addView(videoIcon, LinearLayout.LayoutParams(dp(32), dp(38)))
                         row.addView(label("$name\\n$size", 12f).apply { setTextColor(Color.rgb(28,31,36)); setPadding(dp(9),0,0,0) }, LinearLayout.LayoutParams(0,-2,1f))
-                        val durationView = label("", 14f).apply { setTextColor(Color.rgb(65,72,82)); gravity = Gravity.CENTER; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL); minWidth = dp(44); setPadding(dp(8),0,dp(3),0) }
-                        row.addView(durationView, LinearLayout.LayoutParams(-2,-1))
                         Thread {
                             val durationText = try {
                                 val retriever = android.media.MediaMetadataRetriever()
                                 try { retriever.setDataSource(download, emptyMap()); retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { formatVideoDuration(it) } }
                                 finally { retriever.release() }
                             } catch (_: Exception) { null }
-                            if (durationText != null) runOnUiThread { if (durationView.parent === row) durationView.text = durationText }
+                            if (durationText != null) runOnUiThread { if (videoIcon.parent === row) videoIcon.setDurationText(durationText) }
                         }.start()
                         row.addView(action("▶") { playVideoSource(Uri.parse(download), name) })
                         list.addView(row)
@@ -1256,6 +1247,18 @@ class MainActivity : AppCompatActivity() {
                 } }
             }
         }.start()
+    }
+
+    private fun durationForFile(file: File?): String {
+        if (file == null || !file.isFile) return ""
+        return try {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()?.let { formatVideoDuration(it) }.orEmpty()
+            } finally { retriever.release() }
+        } catch (_: Exception) { "" }
     }
 
     private fun formatVideoDuration(durationMs: Long): String {
@@ -1389,9 +1392,12 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
     // A folded-corner video file symbol with a clear white play mark.
-    private inner class VideoFileIcon(context: android.content.Context, private val paused: Boolean = false) : android.view.View(context) {
+    private inner class VideoFileIcon(context: android.content.Context, private val paused: Boolean = false, duration: String = "") : android.view.View(context) {
         private val paper = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val durationPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private var durationText: String = duration
         private val play = android.graphics.Path()
+        fun setDurationText(value: String) { durationText = value; invalidate() }
         override fun onDraw(canvas: android.graphics.Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
@@ -1408,6 +1414,20 @@ class MainActivity : AppCompatActivity() {
             play.lineTo(w * 0.70f, h * 0.50f)
             play.close()
             canvas.drawPath(play, paper)
+            if (durationText.isNotBlank()) {
+                durationPaint.textSize = dp(7).toFloat()
+                durationPaint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                durationPaint.textAlign = android.graphics.Paint.Align.CENTER
+                val textWidth = durationPaint.measureText(durationText)
+                val badgeWidth = (textWidth + dp(5)).coerceAtMost(w - dp(2))
+                val badgeHeight = dp(9).toFloat()
+                val left = (w - badgeWidth) / 2f
+                val top = h - badgeHeight - dp(1)
+                durationPaint.color = Color.argb(205, 28, 31, 36)
+                canvas.drawRoundRect(left, top, left + badgeWidth, top + badgeHeight, dp(2).toFloat(), dp(2).toFloat(), durationPaint)
+                durationPaint.color = Color.WHITE
+                canvas.drawText(durationText, w / 2f, top + badgeHeight - dp(2), durationPaint)
+            }
         }
     }
 
