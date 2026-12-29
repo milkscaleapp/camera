@@ -171,10 +171,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(3))
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(31,55,112), Color.rgb(91,48,130), Color.rgb(25,105,119)))
-                .apply { setStroke(dp(1), Color.rgb(117,170,220)) }
-            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117,170,220)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            setBackgroundColor(Color.BLACK)
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(45,130,255)) }, LinearLayout.LayoutParams(-1, dp(2)))
         }
@@ -222,14 +219,18 @@ class MainActivity : AppCompatActivity() {
                             val limits = camera?.cameraInfo?.zoomState?.value
                             if (limits != null) {
                                 val factor = Math.pow(2.0, (dx / view.width.coerceAtLeast(1)) * 2.0).toFloat()
-                                camera?.cameraControl?.setZoomRatio((gestureStartZoom * factor).coerceIn(limits.minZoomRatio, limits.maxZoomRatio))
+                                val targetZoom = (gestureStartZoom * factor).coerceIn(limits.minZoomRatio, limits.maxZoomRatio)
+                                updateZoomLabel(zoomOverride = targetZoom)
+                                camera?.cameraControl?.setZoomRatio(targetZoom)
                             }
                         } else if (activeGesture == 2) {
                             val exposure = camera?.cameraInfo?.exposureState
                             if (exposure != null && exposure.isExposureCompensationSupported) {
                                 val range = exposure.exposureCompensationRange
-                                val steps = ((-dy / dp(28).coerceAtLeast(1)).toInt())
+                                // Smaller finger movement changes one supported exposure step.
+                                val steps = kotlin.math.round(-dy / dp(8).coerceAtLeast(1)).toInt()
                                 val target = (gestureStartExposure + steps).coerceIn(range.lower, range.upper)
+                                updateZoomLabel(exposureIndexOverride = target)
                                 camera?.cameraControl?.setExposureCompensationIndex(target)
                             }
                         }
@@ -272,7 +273,7 @@ class MainActivity : AppCompatActivity() {
         }.apply {
             gravity = Gravity.CENTER
             contentDescription = "Open phone Gallery app"
-            setFontAwesomeIcon(this, R.drawable.ic_fa_image_landscape)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_image_landscape, iconSizeDp = 44)
         }
         record = TextView(this).apply {
             text = "■"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -311,46 +312,56 @@ class MainActivity : AppCompatActivity() {
         controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(22) })
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
         controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(22) })
-        val metricsStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(28, 28, 28))
-            addView(android.view.View(this@MainActivity).apply {
-                setBackgroundColor(Color.rgb(45,130,255))
-            }, LinearLayout.LayoutParams(-1, dp(2)))
-            val metricRow = LinearLayout(this@MainActivity).apply {
+        val metricRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), 0, dp(5), 0)
+            setBackgroundColor(Color.BLACK)
+            val metricValues = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(5), 0, dp(5), 0)
-                val metricValues = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
+                val zoomValue = metricText("1.0x")
+                zoomMetricValue = zoomValue
+                addView(zoomValue, LinearLayout.LayoutParams(-2, -1))
+                addView(label(" • ", 11f).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    val zoomValue = metricText("1.0x")
-                    zoomMetricValue = zoomValue
-                    addView(zoomValue, LinearLayout.LayoutParams(-2, -1))
-                    addView(label(" • ", 11f).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        setTextColor(Color.WHITE)
-                    }, LinearLayout.LayoutParams(-2, -1))
-                    val exposureValue = metricText("1.00")
-                    exposureMetricValue = exposureValue
-                    addView(exposureValue, LinearLayout.LayoutParams(-2, -1))
-                }
-                addView(metricValues, LinearLayout.LayoutParams(0, -1, 1f))
-                addView(zoomLabel, LinearLayout.LayoutParams(0, -1, 1f))
-                flash.apply {
-                    setPadding(0, 0, 0, 0)
-                    background = null
-                    setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
-                }
-                addView(flash, LinearLayout.LayoutParams(dp(36), dp(36)))
+                    setTextColor(Color.WHITE)
+                }, LinearLayout.LayoutParams(-2, -1))
+                val exposureValue = metricText("1.0x")
+                exposureMetricValue = exposureValue
+                addView(exposureValue, LinearLayout.LayoutParams(-2, -1))
             }
-            addView(metricRow, LinearLayout.LayoutParams(-1, dp(34)))
+            addView(metricValues, LinearLayout.LayoutParams(0, -1, 1f))
+            flash.apply {
+                setPadding(0, 0, 0, 0)
+                background = null
+                setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
+            }
+            addView(flash, LinearLayout.LayoutParams(dp(36), dp(36)))
+        }
+        val timerRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            zoomLabel.apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(3), dp(12), dp(3))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(150, 245, 247, 250))
+                    cornerRadius = dp(30).toFloat()
+                }
+            }
+            addView(zoomLabel, LinearLayout.LayoutParams(-2, -2))
         }
         val lowerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(metricsStrip, LinearLayout.LayoutParams(-1, dp(36)))
+            setBackgroundColor(Color.BLACK)
+            addView(metricRow, LinearLayout.LayoutParams(-1, dp(30)))
             addView(status)
+            addView(timerRow, LinearLayout.LayoutParams(-1, dp(34)))
             addView(controls)
+            addView(android.view.View(this@MainActivity).apply {
+                setBackgroundColor(Color.rgb(45,130,255))
+            }, LinearLayout.LayoutParams(-1, dp(2)))
         }
         root.addView(lowerPanel, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
@@ -392,18 +403,18 @@ class MainActivity : AppCompatActivity() {
         topActionGroup.alpha = 1f
     }
 
-    private fun updateZoomLabel() {
+    private fun updateZoomLabel(exposureIndexOverride: Int? = null, zoomOverride: Float? = null) {
         if (recording == null) zoomLabel.text = "00:00"
-        val zoom = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
-        // Keep the metric strip current without placing text labels beside the icons.
+        val zoom = zoomOverride ?: camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
         zoomMetricValue?.text = "%.1fx".format(zoom)
         val exposure = camera?.cameraInfo?.exposureState
-        val ev = if (exposure != null) {
-            val step = exposure.exposureCompensationStep
-            val evStops = exposure.exposureCompensationIndex * step.numerator.toFloat() / step.denominator.toFloat()
-            Math.pow(2.0, evStops.toDouble()).toFloat()
-        } else 1f
-        exposureMetricValue?.text = "%.2f".format(ev)
+        val index = exposureIndexOverride ?: exposure?.exposureCompensationIndex ?: 0
+        val step = exposure?.exposureCompensationStep
+        val evStops = if (step != null && step.denominator != 0) {
+            index * step.numerator.toFloat() / step.denominator.toFloat()
+        } else 0f
+        exposureMetricValue?.text = if (kotlin.math.abs(evStops) < 0.005f) "1.0x"
+            else "%+.2f".format(evStops)
     }
 
     private var zoomMetricValue: TextView? = null
@@ -416,10 +427,10 @@ class MainActivity : AppCompatActivity() {
         setPadding(0, 0, dp(2), 0)
     }
 
-    private fun setFontAwesomeIcon(view: TextView, resource: Int, tint: Int? = null) {
+    private fun setFontAwesomeIcon(view: TextView, resource: Int, tint: Int? = null, iconSizeDp: Int = 22) {
         val icon = androidx.core.content.ContextCompat.getDrawable(this, resource)?.mutate() ?: return
         icon.setTint(tint ?: if (selectedTopAction === view) Color.rgb(111, 177, 255) else Color.WHITE)
-        val side = dp(22)
+        val side = dp(iconSizeDp)
         icon.setBounds(0, 0, side, side)
         view.text = ""
         view.setCompoundDrawables(null, icon, null, null)
