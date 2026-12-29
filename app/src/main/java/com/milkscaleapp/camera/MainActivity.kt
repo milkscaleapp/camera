@@ -940,7 +940,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.rgb(0, 121, 107))
             setPadding(0, 0, 0, 0)
         }
-        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44), Gravity.BOTTOM or Gravity.END))
+        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44)).apply { gravity = Gravity.BOTTOM or Gravity.END })
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(50)))
         dialog.show()
         val dialogHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
