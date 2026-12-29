@@ -1186,7 +1186,7 @@ class MainActivity : AppCompatActivity() {
                             catch (_: Exception) { "Date unavailable" }
                         } ?: "Date unavailable"
                         val size = file.size?.toLongOrNull()?.let { android.text.format.Formatter.formatShortFileSize(this, it) } ?: "Size unavailable"
-                        addDriveVideoRow(list, file.name, "$date   •   $size", index == files.lastIndex) { playDriveVideo(file.id, file.name) }
+                        addDriveVideoRow(list, file.name, "$date   •   $size", index == files.lastIndex, file.durationMillis?.let { formatVideoDuration(it) } ?: "") { playDriveVideo(file.id, file.name) }
                     }
                 }
             } catch (_: Exception) {
@@ -1242,6 +1242,16 @@ class MainActivity : AppCompatActivity() {
                         }
                         row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(32), dp(38)))
                         row.addView(label("$name\\n$size", 12f).apply { setTextColor(Color.rgb(28,31,36)); setPadding(dp(9),0,0,0) }, LinearLayout.LayoutParams(0,-2,1f))
+                        val durationView = label("", 14f).apply { setTextColor(Color.rgb(65,72,82)); gravity = Gravity.CENTER; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL); minWidth = dp(44); setPadding(dp(8),0,dp(3),0) }
+                        row.addView(durationView, LinearLayout.LayoutParams(-2,-1))
+                        Thread {
+                            val durationText = try {
+                                val retriever = android.media.MediaMetadataRetriever()
+                                try { retriever.setDataSource(download, emptyMap()); retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { formatVideoDuration(it) } }
+                                finally { retriever.release() }
+                            } catch (_: Exception) { null }
+                            if (durationText != null) runOnUiThread { if (durationView.parent === row) durationView.text = durationText }
+                        }.start()
                         row.addView(action("▶") { playVideoSource(Uri.parse(download), name) })
                         list.addView(row)
                         list.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(225,228,232)) }, LinearLayout.LayoutParams(-1, dp(1)))
