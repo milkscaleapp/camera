@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity() {
             if (recording != null) {
                 val sec = ((accumulatedDurationMs + System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
                 zoomLabel.text = "%02d:%02d".format(sec / 60, sec % 60)
+                updateZoomLabel()
                 handler.postDelayed(this, 1000)
             }
         }
@@ -248,14 +249,11 @@ class MainActivity : AppCompatActivity() {
         val previewParams = LinearLayout.LayoutParams(-1, 0, 1f)
         val previewFrame = FrameLayout(this).apply {
             addView(preview, FrameLayout.LayoutParams(-1, -1))
-            addView(zoomLabel, FrameLayout.LayoutParams(-2, dp(34), Gravity.TOP or Gravity.START).apply {
-                topMargin = dp(12); marginStart = dp(12)
-            })
         }
         root.addView(previewFrame, previewParams)
         status = label("Connect Google Drive to enable recording", 13f).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(4), 0, dp(4))
         }
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
         galleryButton = action("") {
@@ -309,17 +307,34 @@ class MainActivity : AppCompatActivity() {
         controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(22) })
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
         controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(22) })
-        val lowerPanel = FrameLayout(this).apply {
-            val content = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(status)
-                addView(controls)
+        val metricsStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), 0, dp(5), 0)
+            setBackgroundColor(Color.rgb(28, 28, 28))
+            val zoomBox = metricBox(R.drawable.ic_metric_zoom, "1.0x")
+            zoomBox.first.contentDescription = "Zoom"
+            zoomBox.second.contentDescription = "Zoom ratio"
+            addView(zoomBox.first, LinearLayout.LayoutParams(dp(25), dp(25)))
+            addView(zoomBox.second, LinearLayout.LayoutParams(dp(42), -1))
+            addView(zoomLabel, LinearLayout.LayoutParams(0, -1, 1f))
+            val evBox = metricBox(R.drawable.ic_metric_sun, "1.00")
+            evBox.first.contentDescription = "Exposure"
+            evBox.second.contentDescription = "Exposure value"
+            addView(evBox.first, LinearLayout.LayoutParams(dp(25), dp(25)))
+            addView(evBox.second, LinearLayout.LayoutParams(dp(42), -1))
+            flash.apply {
+                setPadding(0, 0, 0, 0)
+                background = null
+                setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
             }
-            addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-            flash.setPadding(dp(10), dp(10), dp(10), dp(10))
-            val flashParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END)
-            flashParams.marginEnd = dp(8)
-            addView(flash, flashParams)
+            addView(flash, LinearLayout.LayoutParams(dp(36), dp(36)))
+        }
+        val lowerPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(metricsStrip, LinearLayout.LayoutParams(-1, dp(36)))
+            addView(status)
+            addView(controls)
         }
         root.addView(lowerPanel, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
@@ -389,6 +404,38 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateZoomLabel() {
         if (recording == null) zoomLabel.text = "00:00"
+        val zoom = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+        // Keep the metric strip current without placing text labels beside the icons.
+        zoomMetricValue?.text = "%.1fx".format(zoom)
+        val exposure = camera?.cameraInfo?.exposureState
+        val ev = if (exposure != null) {
+            val step = exposure.exposureCompensationStep
+            val evStops = exposure.exposureCompensationIndex * step.numerator.toFloat() / step.denominator.toFloat()
+            Math.pow(2.0, evStops.toDouble()).toFloat()
+        } else 1f
+        exposureMetricValue?.text = "%.2f".format(ev)
+    }
+
+    private var zoomMetricValue: TextView? = null
+    private var exposureMetricValue: TextView? = null
+
+    private fun metricBox(iconRes: Int, initialValue: String): Pair<TextView, TextView> {
+        val iconView = TextView(this).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(3).toFloat() }
+            val icon = androidx.core.content.ContextCompat.getDrawable(this@MainActivity, iconRes)?.mutate()
+            icon?.setTint(Color.BLACK)
+            icon?.setBounds(0, 0, dp(17), dp(17))
+            setCompoundDrawables(icon, null, null, null)
+        }
+        val valueView = label(initialValue, 11f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(4), 0, dp(2), 0)
+        }
+        if (iconRes == R.drawable.ic_metric_zoom) zoomMetricValue = valueView else exposureMetricValue = valueView
+        return Pair(iconView, valueView)
     }
 
     private fun setFontAwesomeIcon(view: TextView, resource: Int, tint: Int? = null) {
@@ -691,41 +738,42 @@ class MainActivity : AppCompatActivity() {
             status.text = "Connect Google Drive or GitHub before recording."; return
         }
         val capture = video ?: run { status.text = "Camera is starting…"; return }
+        // Start the camera immediately using the locally saved sequence. Remote
+        // Drive/GitHub scans happen in parallel and only adjust the next clip number.
         segmentStartPending = true
-        status.text = "Checking existing video numbers…"
-        Thread {
-            var highest = nextVideoSequence - 1
-            if (nextVideoSequence == 0) {
+        val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
+        val savedNext = (countPrefs.getInt("file_sequence", 0) + 1).coerceAtLeast(1)
+        val sequence = if (nextVideoSequence > 0) nextVideoSequence else savedNext
+        nextVideoSequence = sequence + 1
+        countPrefs.edit()
+            .putInt("file_sequence", sequence)
+            .putInt("created", countPrefs.getInt("created", 0) + 1)
+            .apply()
+        segmentNumber = sequence
+        segmentStartPending = false
+        beginSegmentRecording(capture, account, sequence)
+        if (sequence == 1 && countPrefs.getInt("created", 0) == 1) {
+            Thread {
+                var highest = 0
+                try { highest = maxOf(highest, highestPhoneVideoNumber()) } catch (e: Exception) {
+                    android.util.Log.w("CameraApp", "Phone video scan failed", e)
+                }
                 try {
-                    highest = maxOf(highest, highestPhoneVideoNumber())
                     val pendingNames = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
                     highest = maxOf(highest, maxVideoNumber(pendingNames))
-                } catch (e: Exception) {
-                    android.util.Log.w("CameraApp", "Could not scan Documents/Camera names", e)
+                } catch (_: Exception) { }
+                if (driveReady && account?.email != null) try {
+                    highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email!!).map { it.name }))
+                } catch (e: Exception) { android.util.Log.w("CameraApp", "Drive video scan failed", e) }
+                if (githubReady && !githubToken.isNullOrBlank()) try {
+                    highest = maxOf(highest, maxVideoNumber(GitHubReleaseUploader.listExistingVideoNames(githubToken)))
+                } catch (e: Exception) { android.util.Log.w("CameraApp", "GitHub video scan failed", e) }
+                if (highest + 1 > nextVideoSequence) {
+                    nextVideoSequence = highest + 1
+                    getSharedPreferences("upload_counts", MODE_PRIVATE).edit().putInt("file_sequence", highest).apply()
                 }
-                if (driveReady && account?.email != null) {
-                    try { highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email!!).map { it.name })) }
-                    catch (e: Exception) { android.util.Log.w("CameraApp", "Could not scan Google Drive video names", e) }
-                }
-                if (githubReady && !githubToken.isNullOrBlank()) {
-                    try { highest = maxOf(highest, maxVideoNumber(GitHubReleaseUploader.listExistingVideoNames(githubToken))) }
-                    catch (e: Exception) { android.util.Log.w("CameraApp", "Could not scan GitHub Library video names", e) }
-                }
-            }
-            runOnUiThread {
-                segmentStartPending = false
-                if (isFinishing || isDestroyed || appLeaving || recording != null) return@runOnUiThread
-                val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                val sequence = if (nextVideoSequence > 0) nextVideoSequence else highest + 1
-                nextVideoSequence = sequence + 1
-                countPrefs.edit()
-                    .putInt("file_sequence", sequence)
-                    .putInt("created", countPrefs.getInt("created", 0) + 1)
-                    .apply()
-                segmentNumber = sequence
-                beginSegmentRecording(capture, account, sequence)
-            }
-        }.start()
+            }.start()
+        }
     }
 
     private fun maxVideoNumber(names: List<String>): Int {
