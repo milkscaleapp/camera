@@ -91,8 +91,6 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
 
             if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
-            val prefs = applicationContext.getSharedPreferences("upload_counts", Context.MODE_PRIVATE)
-            prefs.edit().putInt("uploaded", prefs.getInt("uploaded", 0) + 1).apply()
             Result.success()
         } catch (e: UploadCancelledException) {
             Log.i("DriveUploadWorker", "Upload cancelled by user: $filePath")
