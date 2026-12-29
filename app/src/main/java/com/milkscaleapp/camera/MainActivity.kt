@@ -268,14 +268,11 @@ class MainActivity : AppCompatActivity() {
         }
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
         galleryButton = action("") {
-            val pickVideo = Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply {
+            val pickVideo = Intent(Intent.ACTION_GET_CONTENT).apply {
                 type = "video/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
             }
-            try {
-                startActivity(pickVideo)
-            } catch (_: Exception) {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), "Open Gallery"))
-            }
+            startActivity(Intent.createChooser(pickVideo, "Choose an app"))
         }.apply {
             gravity = Gravity.CENTER
             contentDescription = "Open phone Gallery app"
@@ -483,7 +480,7 @@ class MainActivity : AppCompatActivity() {
         if (!GitHubTokenStore.get(this).isNullOrBlank()) {
             AlertDialog.Builder(this)
                 .setTitle("GitHub video backup")
-                .setMessage("GitHub connected hai. Token badal sakte ho ya connection hata sakte ho.")
+                .setMessage("GitHub is connected. You can change the token or disconnect the account.")
                 .setPositiveButton("Change token") { _, _ -> promptGitHubToken() }
                 .setNeutralButton("Disconnect") { _, _ ->
                     GitHubTokenStore.clear(this)
@@ -510,7 +507,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Connect GitHub")
-            .setMessage("Fine-grained token banao: sirf milkscaleapp/camera repository select karo aur Contents permission Read and write rakho. Token sirf phone me encrypted rahega.")
+            .setMessage("Create a fine-grained token, select only the milkscaleapp/camera repository, and grant Contents permission with Read and write access. The token is stored encrypted on this phone.")
             .setView(box)
             .setPositiveButton("Connect", null)
             .setNeutralButton("Create token") { _, _ ->
@@ -1066,7 +1063,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun videoMeta(file: File?): String {
-        if (file == null) return "तारीख/समय उपलब्ध नहीं"
+        if (file == null) return "Date and time unavailable"
         return java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(file.lastModified()))
     }
@@ -1348,7 +1345,7 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         val permission=if(Build.VERSION.SDK_INT>=33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         if(ContextCompat.checkSelfPermission(this,permission)!=PackageManager.PERMISSION_GRANTED) {
-            list.addView(label("Documents folder ke videos dikhane ke liye video access allow karein.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(8),dp(14),dp(8),dp(14)) })
+            list.addView(label("Allow video access to view videos in the Documents folder.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(8),dp(14),dp(8),dp(14)) })
             list.addView(action("Allow video access") { requestPermissions(arrayOf(permission),704) })
             return
         }
@@ -1366,12 +1363,12 @@ class MainActivity : AppCompatActivity() {
                     rows.add(Triple(android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,id),name,"$date • $size"))
                 }
             }
-        } catch(e:Exception) { list.addView(label("Documents folder read nahi ho paya: " + e.message,12f).apply { setTextColor(Color.RED) }); return }
+        } catch(e:Exception) { list.addView(label("Could not read the Documents folder: " + e.message,12f).apply { setTextColor(Color.RED) }); return }
         val offlineFolder=File(filesDir,"offline_videos")
         offlineFolder.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.forEach { file ->
             rows.add(Triple(Uri.fromFile(file),file.name,"Offline download • " + android.text.format.Formatter.formatShortFileSize(this,file.length())))
         }
-        if(rows.isEmpty()) { list.addView(label("Documents folder me koi video nahi mili.",13f).apply { setTextColor(Color.GRAY); setPadding(dp(6),dp(16),dp(6),dp(16)) }); return }
+        if(rows.isEmpty()) { list.addView(label("No videos found in the Documents folder.",13f).apply { setTextColor(Color.GRAY); setPadding(dp(6),dp(16),dp(6),dp(16)) }); return }
         rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex) { playVideoSource(row.first,row.second) } }
     }
 
@@ -1379,13 +1376,13 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         val active=infos.lastOrNull { it.state==androidx.work.WorkInfo.State.RUNNING || it.state==androidx.work.WorkInfo.State.ENQUEUED || it.state==androidx.work.WorkInfo.State.BLOCKED }
         if(active==null) {
-            list.addView(label("Phone par abhi koi video download pending nahi hai.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(6),dp(14),dp(6),dp(14)) })
+            list.addView(label("No videos are currently waiting to download to this phone.",13f).apply { setTextColor(Color.DKGRAY); setPadding(dp(6),dp(14),dp(6),dp(14)) })
             list.addView(action("Sync shared library to phone") { enqueueOfflineVideoSync(); Toast.makeText(this,"Phone download queue started",Toast.LENGTH_SHORT).show() })
             return
         }
         val data=active.progress; val name=data.getString("currentName").orEmpty(); val percent=data.getInt("progress",0).coerceIn(0,100)
         val done=data.getInt("done",0); val total=data.getInt("total",0)
-        list.addView(label(if(name.isBlank()) "Videos phone par download ho rahi hain…" else name,13f).apply { setTextColor(Color.rgb(28,31,36)); setPadding(dp(5),dp(8),dp(5),dp(5)) })
+        list.addView(label(if(name.isBlank()) "Downloading videos to phone…" else name,13f).apply { setTextColor(Color.rgb(28,31,36)); setPadding(dp(5),dp(8),dp(5),dp(5)) })
         list.addView(label("$done / $total videos • $percent%",11f).apply { setTextColor(Color.DKGRAY); setPadding(dp(5),0,dp(5),dp(8)) })
         list.addView(android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=100; progress=if(total>0) (((done*100f)+percent)/total).toInt() else percent },LinearLayout.LayoutParams(-1,dp(5)))
     }
@@ -1448,7 +1445,7 @@ class MainActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 704 && uploadQueueDialogIsShowing() && uploadQueueSection == "phone" && !uploadQueueModeQueue) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) loadPhoneDocuments()
-            else Toast.makeText(this, "Video access permission nahi mili.", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(this, "Video access permission was not granted.", Toast.LENGTH_SHORT).show()
         }
     }
 
