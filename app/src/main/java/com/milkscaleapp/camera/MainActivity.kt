@@ -1008,21 +1008,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleUploadPause(name: String, target: String) {
         val prefs = getSharedPreferences("upload_pauses", MODE_PRIVATE)
-        val pause = !prefs.getBoolean(name, false)
-        prefs.edit().putBoolean(name, pause).apply()
-        if (!pause) {
-            val existing = latestUploadInfos.firstOrNull { info ->
-                info.tags.any { it == "upload_file:$name" } &&
-                    info.state != androidx.work.WorkInfo.State.SUCCEEDED &&
-                    info.state != androidx.work.WorkInfo.State.CANCELLED
+        val matching = latestUploadInfos.filter { info -> info.tags.any { it == "upload_file:$name" } }
+        val active = matching.any { info ->
+            info.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                info.state == androidx.work.WorkInfo.State.RUNNING ||
+                info.state == androidx.work.WorkInfo.State.BLOCKED
+        }
+        if (!active) {
+            // A failed, completed-paused, or orphaned local file can be retried with one tap.
+            prefs.edit().putBoolean(name, false).apply()
+            val file = File(filesDir, "pending_uploads/$name")
+            if (file.isFile) {
+                val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email.orEmpty()
+                enqueueUpload(file.absolutePath, account)
             }
-            // A paused worker completes its slot so the next clip can run.
-            // Re-append the file only after that worker has left the queue.
-            if (existing == null) {
-                val file = File(filesDir, "pending_uploads/$name")
-                if (file.isFile) {
-                    val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email.orEmpty()
-                    enqueueUpload(file.absolutePath, account)
+        } else {
+            val pause = !prefs.getBoolean(name, false)
+            prefs.edit().putBoolean(name, pause).apply()
+            if (!pause) {
+                // A paused worker completes its FIFO slot; re-append after that slot is terminal.
+                val stillActive = latestUploadInfos.any { info ->
+                    info.tags.any { it == "upload_file:$name" } &&
+                        (info.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                         info.state == androidx.work.WorkInfo.State.RUNNING ||
+                         info.state == androidx.work.WorkInfo.State.BLOCKED)
+                }
+                if (!stillActive) {
+                    val file = File(filesDir, "pending_uploads/$name")
+                    if (file.isFile) {
+                        val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email.orEmpty()
+                        enqueueUpload(file.absolutePath, account)
+                    }
                 }
             }
         }
