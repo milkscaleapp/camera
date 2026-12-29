@@ -110,11 +110,11 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             cancelPrefs.edit().remove(id.toString()).apply()
             Result.success()
         } catch (e: GoogleAuthException) {
-            Log.e("DriveUploadWorker", "Google authorization failed; will retry", e)
-            Result.retry()
+            Log.e("DriveUploadWorker", "Google authorization failed (attempt ${runAttemptCount + 1})", e)
+            if (runAttemptCount < 2) Result.retry() else Result.success()
         } catch (e: IOException) {
-            Log.e("DriveUploadWorker", "Upload failed; will retry", e)
-            Result.retry()
+            Log.e("DriveUploadWorker", "Upload failed (attempt ${runAttemptCount + 1})", e)
+            if (runAttemptCount < 2) Result.retry() else Result.success()
         } catch (e: Exception) {
             Log.e("DriveUploadWorker", "Unexpected upload failure; will retry", e)
             Result.retry()
