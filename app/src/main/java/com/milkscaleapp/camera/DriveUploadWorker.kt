@@ -24,6 +24,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
         val clip = File(filePath)
         val cancelPrefs = applicationContext.getSharedPreferences("upload_cancellations", Context.MODE_PRIVATE)
         val stagePrefs = applicationContext.getSharedPreferences("upload_stages", Context.MODE_PRIVATE)
+        val pausePrefs = applicationContext.getSharedPreferences("upload_pauses", Context.MODE_PRIVATE)
         val driveKey = "drive_${clip.name}"
         val githubKey = "github_${clip.name}"
         if (cancelPrefs.getBoolean(id.toString(), false)) {
@@ -61,7 +62,8 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
                             .putBoolean("github_done", stagePrefs.getBoolean(githubKey, false) || githubToken.isNullOrBlank()).build())
                         notifyProgress(shown)
                     },
-                    shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) }
+                    shouldCancel = { cancelPrefs.getBoolean(id.toString(), false) },
+                    shouldPause = { pausePrefs.getBoolean(clip.name, false) }
                 )
                 if (!ok) throw IOException("Google Drive upload did not complete")
                 stagePrefs.edit().putBoolean(driveKey, true).apply()
@@ -71,6 +73,10 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             if (!githubToken.isNullOrBlank() && !stagePrefs.getBoolean(githubKey, false)) {
+                while (pausePrefs.getBoolean(clip.name, false)) {
+                    if (cancelPrefs.getBoolean(id.toString(), false)) throw UploadCancelledException()
+                    kotlinx.coroutines.delay(250L)
+                }
                 if (cancelPrefs.getBoolean(id.toString(), false)) throw UploadCancelledException()
                 GitHubReleaseUploader.upload(
                     clip, githubToken,
@@ -94,7 +100,6 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             Result.success()
         } catch (e: UploadCancelledException) {
             Log.i("DriveUploadWorker", "Upload cancelled by user: $filePath")
-            clip.delete()
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
             cancelPrefs.edit().remove(id.toString()).apply()
             Result.success()
