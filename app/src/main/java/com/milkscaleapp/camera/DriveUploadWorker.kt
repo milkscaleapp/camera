@@ -30,6 +30,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
         if (cancelPrefs.getBoolean(id.toString(), false)) {
             clip.delete()
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
+            pausePrefs.edit().remove(clip.name).apply()
             cancelPrefs.edit().remove(id.toString()).apply()
             return Result.success()
         }
@@ -97,6 +98,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
 
             if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
+            pausePrefs.edit().remove(clip.name).apply()
             Result.success()
         } catch (e: UploadCancelledException) {
             Log.i("DriveUploadWorker", "Upload cancelled by user: $filePath")
