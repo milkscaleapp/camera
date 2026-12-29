@@ -16,7 +16,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class DriveVideoFile(val id: String, val name: String, val size: String?, val modifiedTime: String?)
+data class DriveVideoFile(val id: String, val name: String, val size: String?, val modifiedTime: String?, val durationMillis: Long?)
 
 class UploadCancelledException : Exception("Upload cancelled by user")
 
@@ -118,7 +118,7 @@ object DriveUploader {
             val query = "'$folderId' in parents and trashed=false and mimeType='video/mp4'"
             val url = StringBuilder("https://www.googleapis.com/drive/v3/files?q=")
                 .append(URLEncoder.encode(query, "UTF-8"))
-                .append("&fields=nextPageToken,files(id,name,size,modifiedTime)&pageSize=100&orderBy=name")
+                .append("&fields=nextPageToken,files(id,name,size,modifiedTime,videoMediaMetadata(durationMillis))&pageSize=100&orderBy=name")
             if (pageToken != null) url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
             val conn = URL(url.toString()).openConnection() as HttpURLConnection
             try {
@@ -134,7 +134,7 @@ object DriveUploader {
                     val item = files.getJSONObject(i)
                     val name = item.optString("name")
                     if (name.isNotBlank()) result.add(
-                        DriveVideoFile(item.optString("id"), name, item.optString("size").takeIf { it.isNotBlank() }, item.optString("modifiedTime").takeIf { it.isNotBlank() })
+                        DriveVideoFile(item.optString("id"), name, item.optString("size").takeIf { it.isNotBlank() }, item.optString("modifiedTime").takeIf { it.isNotBlank() }, item.optJSONObject("videoMediaMetadata")?.optLong("durationMillis")?.takeIf { it > 0L })
                     )
                 }
                 pageToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
