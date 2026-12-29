@@ -160,9 +160,9 @@ class MainActivity : AppCompatActivity() {
         topActionGroup = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(offlineButton, LinearLayout.LayoutParams(dp(42), dp(42)))
-            addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
-            addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(iconWithGreenBase(offlineButton), LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(iconWithGreenBase(github), LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(iconWithGreenBase(drive), LinearLayout.LayoutParams(dp(42), dp(42)))
         }
         visibilityLock = action("") {
             if (topActionGroup.visibility == android.view.View.VISIBLE) toggleTopActions()
@@ -457,6 +457,16 @@ class MainActivity : AppCompatActivity() {
         background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(6).toFloat() }
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
     }
+
+    private fun iconWithGreenBase(button: View): FrameLayout = FrameLayout(this).apply {
+        addView(button, FrameLayout.LayoutParams(-1, -1))
+        addView(View(this@MainActivity).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(65, 220, 130))
+                cornerRadius = dp(2).toFloat()
+            }
+        }, FrameLayout.LayoutParams(dp(22), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+    }
     private fun circle(color: Int, stroke: Int) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color); setStroke(stroke, Color.WHITE)
     }
@@ -633,8 +643,7 @@ class MainActivity : AppCompatActivity() {
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.visibility = android.view.View.VISIBLE
         val pending = File(filesDir, "pending_uploads").listFiles()?.count { it.isFile } ?: 0
-        setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload,
-            if (pending > 0) Color.rgb(255, 193, 7) else if (connected) Color.rgb(90, 220, 150) else Color.WHITE)
+        setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload, Color.WHITE)
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
     }
 
@@ -837,8 +846,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateOfflineButton() {
         if (!::offlineButton.isInitialized) return
         val count = File(filesDir, "offline_videos").listFiles()?.count { it.isFile && !it.name.endsWith(".part") } ?: 0
-        setFontAwesomeIcon(offlineButton, R.drawable.ic_fa_mobile,
-            if (count > 0) Color.rgb(120, 205, 255) else Color.WHITE)
+        setFontAwesomeIcon(offlineButton, R.drawable.ic_fa_mobile, Color.WHITE)
         offlineButton.contentDescription = "$count offline videos"
     }
 
