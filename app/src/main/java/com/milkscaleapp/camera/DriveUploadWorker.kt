@@ -51,9 +51,12 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (account.isNotBlank() && !stagePrefs.getBoolean(driveKey, false)) {
                 val ok = DriveUploader.upload(
                     applicationContext, clip, account,
-                    onProgress = { percent ->
+                    onProgress = { bytesSent, bytesTotal ->
+                        val percent = if (bytesTotal > 0L) ((bytesSent * 100L) / bytesTotal).toInt().coerceIn(0, 100) else 0
                         val shown = if (githubToken.isNullOrBlank()) percent else percent / 2
                         setProgressAsync(Data.Builder().putInt("progress", shown)
+                            .putLong("bytes_sent", bytesSent)
+                            .putLong("bytes_total", bytesTotal)
                             .putBoolean("drive_done", false)
                             .putBoolean("github_done", stagePrefs.getBoolean(githubKey, false) || githubToken.isNullOrBlank()).build())
                         notifyProgress(shown)
