@@ -752,7 +752,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun beginSegmentRecording(capture: VideoCapture<Recorder>, account: com.google.android.gms.auth.api.signin.GoogleSignInAccount?, sequence: Int) {
-        val name = "Camera-" + sequence + ".mp4"
+        val name = "sadenv camera(" + sequence + ").mp4"
         // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
         val clipFile = File(cacheDir, name)
         val output = FileOutputOptions.Builder(clipFile).build()
