@@ -691,6 +691,8 @@ class MainActivity : AppCompatActivity() {
             var highest = 0
             try {
                 highest = maxOf(highest, highestPhoneVideoNumber())
+                val pendingNames = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
+                highest = maxOf(highest, maxVideoNumber(pendingNames))
             } catch (e: Exception) {
                 android.util.Log.w("CameraApp", "Could not scan Documents/Camera names", e)
             }
@@ -712,7 +714,7 @@ class MainActivity : AppCompatActivity() {
                 segmentStartPending = false
                 if (isFinishing || isDestroyed || appLeaving || recording != null) return@runOnUiThread
                 val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                val sequence = maxOf(highest, countPrefs.getInt("file_sequence", 0)) + 1
+                val sequence = highest + 1
                 countPrefs.edit()
                     .putInt("file_sequence", sequence)
                     .putInt("created", countPrefs.getInt("created", 0) + 1)
