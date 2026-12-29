@@ -1058,7 +1058,7 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, dp(1)))
     }
 
-    private fun addDriveVideoRow(list: LinearLayout, name: String, meta: String, last: Boolean, onClick: (() -> Unit)? = null) {
+    private fun addDriveVideoRow(list: LinearLayout, name: String, meta: String, last: Boolean, durationText: String = "", onClick: (() -> Unit)? = null) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1084,6 +1084,14 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
         })
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        val duration = label(durationText, 14f).apply {
+            setTextColor(Color.rgb(65, 72, 82))
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(8), 0, dp(3), 0)
+            minWidth = dp(44)
+        }
+        row.addView(duration, LinearLayout.LayoutParams(-2, -1))
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
         if (!last) list.addView(android.view.View(this).apply {
             setBackgroundColor(Color.rgb(225, 228, 232))
@@ -1249,6 +1257,11 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun formatVideoDuration(durationMs: Long): String {
+        val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+        return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+    }
+
     private fun loadPhoneDocuments() {
         val list=uploadQueueContainer ?: return
         list.removeAllViews()
@@ -1262,24 +1275,27 @@ class MainActivity : AppCompatActivity() {
         try {
             // Refresh MediaStore on every open and ignore stale records for deleted files.
             val dataColumn = MediaStore.Video.Media.DATA
-            val projection=arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.SIZE,MediaStore.Video.Media.DATE_MODIFIED,dataColumn)
+            val projection=arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.SIZE,MediaStore.Video.Media.DATE_MODIFIED,MediaStore.Video.Media.DURATION,dataColumn)
             val selection=MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?"
             contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,projection,selection,arrayOf("Documents/%"),MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { cursor ->
                 val idCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID); val nameCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
                 val sizeCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE); val dateCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
-                val pathCol=cursor.getColumnIndexOrThrow(dataColumn)
+                val pathCol=cursor.getColumnIndexOrThrow(dataColumn); val durationCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                val durations = mutableMapOf<Uri, String>()
                 while(cursor.moveToNext()) {
                     val path=cursor.getString(pathCol)
                     if (path.isNullOrBlank() || !File(path).isFile) continue
                     val id=cursor.getLong(idCol); val name=cursor.getString(nameCol) ?: "Video"
                     val size=android.text.format.Formatter.formatShortFileSize(this,cursor.getLong(sizeCol))
                     val date=java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a",java.util.Locale.getDefault()).format(java.util.Date(cursor.getLong(dateCol)*1000L))
-                    rows.add(Triple(android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,id),name,"$date • $size"))
+                    val uri = android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,id)
+                    durations[uri] = formatVideoDuration(cursor.getLong(durationCol))
+                    rows.add(Triple(uri,name,"$date • $size"))
                 }
             }
         } catch(e:Exception) { list.addView(label("Could not read the Documents folder: " + e.message,12f).apply { setTextColor(Color.RED) }); return }
         if(rows.isEmpty()) { list.addView(label("No videos found in the Documents folder.",13f).apply { setTextColor(Color.GRAY); setPadding(dp(6),dp(16),dp(6),dp(16)) }); return }
-        rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex) { playVideoSource(row.first,row.second) } }
+        rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex,durations[row.first] ?: "") { playVideoSource(row.first,row.second) } }
     }
 
     private fun renderPhoneQueue(list: LinearLayout, infos: List<androidx.work.WorkInfo> = emptyList()) {
