@@ -172,7 +172,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(3))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
-                Color.rgb(35, 92, 190), Color.rgb(115, 70, 185), Color.rgb(205, 76, 145), Color.rgb(235, 145, 75)
+                Color.rgb(22, 54, 99), Color.rgb(35, 91, 158), Color.rgb(22, 54, 99)
             ))
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(45,130,255)) }, LinearLayout.LayoutParams(-1, dp(2)))
@@ -265,9 +265,12 @@ class MainActivity : AppCompatActivity() {
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
         galleryButton = action("") {
             // Open Xiaomi/Redmi Gallery directly. Do not fall back to Google Photos.
-            val miGallery = packageManager.getLaunchIntentForPackage("com.miui.gallery")
-            if (miGallery != null) {
-                miGallery.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val miGallery = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(MediaStore.Files.getContentUri("external"), "*/*")
+                setPackage("com.miui.gallery")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (packageManager.resolveActivity(miGallery, 0) != null) {
                 startActivity(miGallery)
             } else {
                 Toast.makeText(this, "Phone ki Gallery app nahi mili. Google Photos nahi khola gaya.", Toast.LENGTH_LONG).show()
@@ -289,7 +292,7 @@ class MainActivity : AppCompatActivity() {
         switchButton = action("") {}.apply {
             gravity = Gravity.CENTER
             background = null
-            setFontAwesomeIcon(this, R.drawable.ic_fa_camera_rotate, iconSizeDp = 44)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_camera_rotate, iconSizeDp = 31)
             contentDescription = "Switch front/back camera"
             isClickable = true
             isFocusable = true
@@ -311,9 +314,15 @@ class MainActivity : AppCompatActivity() {
         (galleryButton.parent as? android.view.ViewGroup)?.removeView(galleryButton)
         (record.parent as? android.view.ViewGroup)?.removeView(record)
         (switchButton.parent as? android.view.ViewGroup)?.removeView(switchButton)
-        controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(22) })
+        controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(18) })
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
-        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(22) })
+        flash.apply {
+            setPadding(0, 0, 0, 0)
+            background = null
+            setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE, iconSizeDp = 22)
+        }
+        controls.addView(flash, LinearLayout.LayoutParams(dp(44), dp(64)))
+        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(8) })
         val metricRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -347,10 +356,7 @@ class MainActivity : AppCompatActivity() {
             zoomLabel.apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(3), dp(12), dp(3))
-                background = GradientDrawable().apply {
-                    setColor(Color.argb(150, 245, 247, 250))
-                    cornerRadius = dp(30).toFloat()
-                }
+                background = null
             }
             addView(zoomLabel, LinearLayout.LayoutParams(-2, -2))
         }
@@ -416,7 +422,7 @@ class MainActivity : AppCompatActivity() {
             index * step.numerator.toFloat() / step.denominator.toFloat()
         } else 0f
         exposureMetricValue?.text = if (kotlin.math.abs(evStops) < 0.005f) "1.0x"
-            else "%+.1f".format(evStops)
+            else "%.1f".format(evStops)
     }
 
     private var zoomMetricValue: TextView? = null
@@ -929,13 +935,13 @@ class MainActivity : AppCompatActivity() {
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), dp(2), dp(2))
+            setPadding(0, 0, 0, 0)
         }
         val closeButton = action("CLOSE") { dialog.dismiss() }.apply {
             setTextColor(Color.rgb(0, 121, 107))
-            setPadding(dp(14), dp(8), dp(8), dp(8))
+            setPadding(0, 0, 0, 0)
         }
-        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44)))
+        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44), Gravity.BOTTOM or Gravity.END))
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(50)))
         dialog.show()
         val dialogHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
