@@ -30,7 +30,7 @@ object DriveUploader {
         context: Context,
         file: File,
         accountName: String,
-        onProgress: (Long, Long) -> Unit = {},
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
         shouldCancel: () -> Boolean = { false }
     ): Boolean {
         if (shouldCancel()) throw UploadCancelledException()
