@@ -290,7 +290,7 @@ class MainActivity : AppCompatActivity() {
             }
             visibility = android.view.View.VISIBLE
         }
-        switchButton = action("").apply {
+        switchButton = action("") {}.apply {
             gravity = Gravity.CENTER
             background = null
             setFontAwesomeIcon(this, R.drawable.ic_fa_camera_rotate)
