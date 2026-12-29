@@ -361,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         else permissions.launch(required)
         updateDriveLabel()
         updateGitHubLabel()
-        observeUploadQueueCount()
+        observeUploadQueue()
         // Shared Library videos are no longer copied into phone storage.
         WorkManager.getInstance(this).cancelUniqueWork("offline_video_sync")
         File(filesDir, "offline_videos").deleteRecursively()
@@ -597,12 +597,11 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) { status.text = "Google Drive connection cancelled or failed." }
     }
-    private fun observeUploadQueueCount() {
+    private fun observeUploadQueue() {
         WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
             latestUploadInfos = infos
             if (uploadQueueDialogIsShowing() && uploadQueueModeQueue && uploadQueueSection == "drive") renderUploadQueue(infos,"drive")
         }
-        updateQueueCount(latestUploadInfos)
     }
 
     private fun registerInternetStatus() {
