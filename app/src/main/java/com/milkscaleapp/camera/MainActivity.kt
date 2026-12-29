@@ -458,9 +458,9 @@ class MainActivity : AppCompatActivity() {
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
     }
 
-    private fun iconWithGreenBase(button: View): FrameLayout = FrameLayout(this).apply {
+    private fun iconWithGreenBase(button: android.view.View): FrameLayout = FrameLayout(this).apply {
         addView(button, FrameLayout.LayoutParams(-1, -1))
-        addView(View(this@MainActivity).apply {
+        addView(android.view.View(this@MainActivity).apply {
             background = GradientDrawable().apply {
                 setColor(Color.rgb(65, 220, 130))
                 cornerRadius = dp(2).toFloat()
