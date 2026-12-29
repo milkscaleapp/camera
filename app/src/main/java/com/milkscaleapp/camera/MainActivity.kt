@@ -360,16 +360,10 @@ class MainActivity : AppCompatActivity() {
                 connection.disconnect()
                 val config = org.json.JSONObject(json)
                 runOnUiThread {
-                    galleryButton.text = config.optString("galleryIcon", galleryButton.text.toString())
-                    switchButton.text = config.optString("cameraSwitchIcon", switchButton.text.toString())
-                    galleryButton.textSize = config.optDouble("galleryIconSize", galleryButton.textSize.toDouble()).toFloat()
-                    switchButton.textSize = config.optDouble("cameraSwitchIconSize", switchButton.textSize.toDouble()).toFloat()
                     val iconColor = config.optString("iconColor", "")
                     if (iconColor.isNotBlank()) {
                         try {
                             val parsed = Color.parseColor(iconColor)
-                            galleryButton.setTextColor(parsed)
-                            switchButton.setTextColor(parsed)
                         } catch (_: IllegalArgumentException) { }
                     }
                 }
