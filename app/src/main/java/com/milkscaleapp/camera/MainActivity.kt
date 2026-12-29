@@ -320,35 +320,39 @@ class MainActivity : AppCompatActivity() {
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
         controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(22) })
         val metricsStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), 0, dp(5), 0)
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(28, 28, 28))
             addView(android.view.View(this@MainActivity).apply {
                 setBackgroundColor(Color.rgb(45,130,255))
             }, LinearLayout.LayoutParams(-1, dp(2)))
-            val metricValues = LinearLayout(this@MainActivity).apply {
+            val metricRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                val zoomValue = metricText("1.0x")
-                zoomMetricValue = zoomValue
-                addView(zoomValue, LinearLayout.LayoutParams(-2, -1))
-                addView(label(" • ", 11f).apply {
+                setPadding(dp(5), 0, dp(5), 0)
+                val metricValues = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setTextColor(Color.WHITE)
-                }, LinearLayout.LayoutParams(-2, -1))
-                val exposureValue = metricText("1.00")
-                exposureMetricValue = exposureValue
-                addView(exposureValue, LinearLayout.LayoutParams(-2, -1))
+                    val zoomValue = metricText("1.0x")
+                    zoomMetricValue = zoomValue
+                    addView(zoomValue, LinearLayout.LayoutParams(-2, -1))
+                    addView(label(" • ", 11f).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setTextColor(Color.WHITE)
+                    }, LinearLayout.LayoutParams(-2, -1))
+                    val exposureValue = metricText("1.00")
+                    exposureMetricValue = exposureValue
+                    addView(exposureValue, LinearLayout.LayoutParams(-2, -1))
+                }
+                addView(metricValues, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(zoomLabel, LinearLayout.LayoutParams(0, -1, 1f))
+                flash.apply {
+                    setPadding(0, 0, 0, 0)
+                    background = null
+                    setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
+                }
+                addView(flash, LinearLayout.LayoutParams(dp(36), dp(36)))
             }
-            addView(metricValues, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(zoomLabel, LinearLayout.LayoutParams(0, -1, 1f))
-            flash.apply {
-                setPadding(0, 0, 0, 0)
-                background = null
-                setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
-            }
-            addView(flash, LinearLayout.LayoutParams(dp(36), dp(36)))
+            addView(metricRow, LinearLayout.LayoutParams(-1, dp(34)))
         }
         val lowerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
