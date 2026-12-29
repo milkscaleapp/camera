@@ -724,7 +724,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maxVideoNumber(names: List<String>): Int {
-        val pattern = Regex("""(?:camera[-_ ]*|camera\\s*\\()?([0-9]+)\\)?\\.mp4$""", RegexOption.IGNORE_CASE)
+        val pattern = Regex("""(?:camera[-_ ]*|camera\s*\()?([0-9]+)\)?\.mp4$""", RegexOption.IGNORE_CASE)
         return names.mapNotNull { name -> pattern.find(name)?.groupValues?.getOrNull(1)?.toIntOrNull() }.maxOrNull() ?: 0
     }
 
@@ -749,8 +749,7 @@ class MainActivity : AppCompatActivity() {
         return maxVideoNumber(names)
     }
 
-    private fun beginSegmentRecording(capture: VideoCapture<Recorder>, account: android.accounts.Account? = null, sequence: Int) {
-        val signedAccount = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
+    private fun beginSegmentRecording(capture: VideoCapture<Recorder>, account: com.google.android.gms.auth.api.signin.GoogleSignInAccount?, sequence: Int) {
         val name = "Camera-" + sequence + ".mp4"
         // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
         val clipFile = File(cacheDir, name)
