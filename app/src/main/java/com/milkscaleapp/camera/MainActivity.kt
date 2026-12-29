@@ -18,7 +18,9 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
+import android.hardware.camera2.CaptureRequest
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.core.FocusMeteringAction
 import android.widget.LinearLayout
 import android.widget.FrameLayout
 import android.widget.SeekBar
@@ -85,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     private var started = 0L
     private var accumulatedDurationMs = 0L
     private var segmentNumber = 0
+    private var nextVideoSequence = 0
     private var continueAfterSegment = false
     private var segmentStartPending = false
     private var switchPending = false
@@ -106,7 +109,7 @@ class MainActivity : AppCompatActivity() {
                 val prefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
                 val created = prefs.getInt("created", 0)
                 val uploaded = prefs.getInt("uploaded", 0)
-                status.text = "● REC  %02d:%02d".format(sec / 60, sec % 60) + "  •  $uploaded/$created"
+                zoomLabel.text = "%02d:%02d".format(sec / 60, sec % 60)
                 handler.postDelayed(this, 1000)
             }
         }
@@ -194,56 +197,63 @@ class MainActivity : AppCompatActivity() {
         }
         preview.clipToOutline = false
         preview.background = null
-        // Pinch with two fingers to zoom; drag vertically with one finger to adjust exposure.
-        zoomLabel = label("1.0x", 13f).apply {
+        // One-finger horizontal swipe controls zoom; a short tap triggers autofocus.
+        zoomLabel = label("00:00", 14f).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(2))
-            contentDescription = "Current camera zoom"
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(10).toFloat() }
+            contentDescription = "Recording timer"
         }
-        var exposureStartY = 0f
-        var exposureStartIndex = 0
-        var singleFingerGesture = false
-        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                val c = camera ?: return false
-                val current = c.cameraInfo.zoomState.value?.zoomRatio ?: 1f
-                val limits = c.cameraInfo.zoomState.value ?: return false
-                c.cameraControl.setZoomRatio((current * detector.scaleFactor).coerceIn(limits.minZoomRatio, limits.maxZoomRatio))
-                updateZoomLabel()
-                return true
-            }
-        })
+        var gestureStartX = 0f
+        var gestureStartY = 0f
+        var gestureStartZoom = 1f
+        var horizontalGesture = false
         preview.setOnTouchListener { view, event ->
-            scaleDetector.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    singleFingerGesture = true
-                    exposureStartY = event.y
-                    exposureStartIndex = camera?.cameraInfo?.exposureState?.exposureCompensationIndex ?: 0
+                    gestureStartX = event.x
+                    gestureStartY = event.y
+                    gestureStartZoom = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+                    horizontalGesture = false
                 }
-                MotionEvent.ACTION_POINTER_DOWN -> singleFingerGesture = false
+                MotionEvent.ACTION_POINTER_DOWN -> horizontalGesture = false
                 MotionEvent.ACTION_MOVE -> {
-                    if (event.pointerCount > 1) singleFingerGesture = false
-                    if (singleFingerGesture && !scaleDetector.isInProgress) {
-                        val c = camera
-                        if (c != null) {
-                            val range = c.cameraInfo.exposureState.exposureCompensationRange
-                            val span = (range.upper - range.lower).coerceAtLeast(1)
-                            val travel = (exposureStartY - event.y) / view.height.coerceAtLeast(1)
-                            val change = (travel * span * 2f).toInt()
-                            val next = (exposureStartIndex + change).coerceIn(range.lower, range.upper)
-                            c.cameraControl.setExposureCompensationIndex(next)
-                            updateZoomLabel()
+                    if (event.pointerCount == 1) {
+                        val dx = event.x - gestureStartX
+                        val dy = event.y - gestureStartY
+                        if (!horizontalGesture && kotlin.math.abs(dx) > dp(8) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) horizontalGesture = true
+                        if (horizontalGesture) {
+                            val limits = camera?.cameraInfo?.zoomState?.value
+                            if (limits != null) {
+                                val factor = Math.pow(2.0, (dx / view.width.coerceAtLeast(1)) * 2.0).toFloat()
+                                camera?.cameraControl?.setZoomRatio((gestureStartZoom * factor).coerceIn(limits.minZoomRatio, limits.maxZoomRatio))
+                            }
                         }
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> singleFingerGesture = false
+                MotionEvent.ACTION_UP -> {
+                    if (!horizontalGesture && kotlin.math.abs(event.x - gestureStartX) < dp(12) && kotlin.math.abs(event.y - gestureStartY) < dp(12)) {
+                        try {
+                            val point = preview.meteringPointFactory.createPoint(event.x, event.y)
+                            camera?.cameraControl?.startFocusAndMetering(
+                                FocusMeteringAction.Builder(point).setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build()
+                            )
+                        } catch (e: Exception) { android.util.Log.w("CameraApp", "Tap autofocus unavailable", e) }
+                    }
+                    horizontalGesture = false
+                }
+                MotionEvent.ACTION_CANCEL -> horizontalGesture = false
             }
             true
         }
         val previewParams = LinearLayout.LayoutParams(-1, 0, 1f)
         val previewFrame = FrameLayout(this).apply {
             addView(preview, FrameLayout.LayoutParams(-1, -1))
+            addView(zoomLabel, FrameLayout.LayoutParams(-2, dp(34), Gravity.TOP or Gravity.START).apply {
+                topMargin = dp(12); marginStart = dp(12)
+            })
         }
         root.addView(previewFrame, previewParams)
         status = label("Connect Google Drive to enable recording", 13f).apply {
@@ -299,13 +309,12 @@ class MainActivity : AppCompatActivity() {
         (galleryButton.parent as? android.view.ViewGroup)?.removeView(galleryButton)
         (record.parent as? android.view.ViewGroup)?.removeView(record)
         (switchButton.parent as? android.view.ViewGroup)?.removeView(switchButton)
-        controls.addView(galleryButton, LinearLayout.LayoutParams(dp(64), dp(64)))
+        controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(22) })
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
-        controls.addView(switchButton, LinearLayout.LayoutParams(dp(64), dp(64)))
+        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(22) })
         val lowerPanel = FrameLayout(this).apply {
             val content = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(zoomLabel, LinearLayout.LayoutParams(-1, dp(24)))
                 addView(status)
                 addView(controls)
             }
@@ -649,12 +658,16 @@ class MainActivity : AppCompatActivity() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             val provider = future.get()
-            val previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
+            val previewBuilder = Preview.Builder()
+            Camera2Interop.Extender(previewBuilder)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            val previewUseCase = previewBuilder.build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder()
-                // SD (480p) and a low target bitrate reduce file size substantially.
-                // Actual size varies by device encoder, scene complexity, and audio.
-                .setQualitySelector(QualitySelector.from(Quality.SD))
-                .setTargetVideoEncodingBitRate(450_000)
+                // Prefer Full HD, falling back to the best supported lower quality.
+                .setQualitySelector(QualitySelector.fromOrderedList(listOf(Quality.FHD, Quality.HD, Quality.SD), FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
+                .setTargetVideoEncodingBitRate(4_000_000)
                 .build()
             video = VideoCapture.withOutput(recorder)
             try {
@@ -688,33 +701,30 @@ class MainActivity : AppCompatActivity() {
         segmentStartPending = true
         status.text = "Checking existing video numbers…"
         Thread {
-            var highest = 0
-            try {
-                highest = maxOf(highest, highestPhoneVideoNumber())
-                val pendingNames = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
-                highest = maxOf(highest, maxVideoNumber(pendingNames))
-            } catch (e: Exception) {
-                android.util.Log.w("CameraApp", "Could not scan Documents/Camera names", e)
-            }
-            if (driveReady && account?.email != null) {
+            var highest = nextVideoSequence - 1
+            if (nextVideoSequence == 0) {
                 try {
-                    highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email!!).map { it.name }))
+                    highest = maxOf(highest, highestPhoneVideoNumber())
+                    val pendingNames = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
+                    highest = maxOf(highest, maxVideoNumber(pendingNames))
                 } catch (e: Exception) {
-                    android.util.Log.w("CameraApp", "Could not scan Google Drive video names", e)
+                    android.util.Log.w("CameraApp", "Could not scan Documents/Camera names", e)
                 }
-            }
-            if (githubReady && !githubToken.isNullOrBlank()) {
-                try {
-                    highest = maxOf(highest, maxVideoNumber(GitHubReleaseUploader.listExistingVideoNames(githubToken)))
-                } catch (e: Exception) {
-                    android.util.Log.w("CameraApp", "Could not scan GitHub Library video names", e)
+                if (driveReady && account?.email != null) {
+                    try { highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email!!).map { it.name })) }
+                    catch (e: Exception) { android.util.Log.w("CameraApp", "Could not scan Google Drive video names", e) }
+                }
+                if (githubReady && !githubToken.isNullOrBlank()) {
+                    try { highest = maxOf(highest, maxVideoNumber(GitHubReleaseUploader.listExistingVideoNames(githubToken))) }
+                    catch (e: Exception) { android.util.Log.w("CameraApp", "Could not scan GitHub Library video names", e) }
                 }
             }
             runOnUiThread {
                 segmentStartPending = false
                 if (isFinishing || isDestroyed || appLeaving || recording != null) return@runOnUiThread
                 val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                val sequence = highest + 1
+                val sequence = if (nextVideoSequence > 0) nextVideoSequence else highest + 1
+                nextVideoSequence = sequence + 1
                 countPrefs.edit()
                     .putInt("file_sequence", sequence)
                     .putInt("created", countPrefs.getInt("created", 0) + 1)
@@ -764,7 +774,8 @@ class MainActivity : AppCompatActivity() {
                     record.text = "■"
                     record.contentDescription = "Stop recording"
                     val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
-                    status.text = "● REC • " + counts.getInt("uploaded", 0) + "/" + counts.getInt("created", 0) + " • Uploading parts to Drive"
+                    status.text = ""
+                    zoomLabel.text = "%02d:%02d".format(accumulatedDurationMs / 60000L, (accumulatedDurationMs / 1000L) % 60L)
                     record.background = circle(Color.rgb(175, 20, 30), dp(4))
                     handler.removeCallbacks(autoStop); handler.postDelayed(autoStop, 180000L); handler.post(clock)
                 }
@@ -776,23 +787,26 @@ class MainActivity : AppCompatActivity() {
                     continueAfterSegment = false
                     if (event.hasError()) {
                         clipFile.delete()
-                        status.text = "Could not finish clip. Please check camera permissions and storage."
+                        status.text = recordingErrorMessage(event)
                     } else {
-                        val localSaved = saveToDocuments(clipFile)
-                        val uploadCopy = persistForUpload(clipFile)
-                        if (uploadCopy != null) {
-                            enqueueUpload(uploadCopy.absolutePath, account?.email.orEmpty())
-                            clipFile.delete()
-                        }
-                        val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
                         status.text = ""
+                        Thread {
+                            val localSaved = saveToDocuments(clipFile)
+                            val uploadCopy = persistForUpload(clipFile)
+                            clipFile.delete()
+                            runOnUiThread {
+                                if (!localSaved) status.text = "Video recorded, but could not save a copy in Documents/Camera. Check free storage and file access."
+                                if (uploadCopy != null) enqueueUpload(uploadCopy.absolutePath, account?.email.orEmpty())
+                                else status.text = "Video recorded, but could not prepare the upload file. Check free storage."
+                            }
+                        }.start()
                     }
                     record.visibility = android.view.View.VISIBLE
                     if (restart && !appLeaving && !isFinishing && !isDestroyed) {
                         // Start the next part after CameraX has fully released the previous encoder.
                         record.text = "■"
                         record.background = circle(Color.rgb(175, 20, 30), dp(3))
-                        handler.postDelayed({
+                        handler.post({
                             if (!appLeaving && !isFinishing && !isDestroyed && recording == null) {
                                 if (switchPending) {
                                     switchPending = false
@@ -801,11 +815,12 @@ class MainActivity : AppCompatActivity() {
                                     startSegment()
                                 }
                             }
-                        }, 350L)
+                        })
                     } else {
                         switchPending = false
                         accumulatedDurationMs = 0L
                         record.text = "▶"
+                        zoomLabel.text = "00:00"
                         record.contentDescription = "Start recording"
                         record.background = circle(Color.rgb(25, 145, 75), dp(3))
                     }
@@ -813,6 +828,20 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+    private fun recordingErrorMessage(event: VideoRecordEvent.Finalize): String {
+        val detail = event.cause?.localizedMessage?.takeIf { it.isNotBlank() }
+        return when (event.error) {
+            VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> "Recording stopped: phone storage is full. Free up space and try again."
+            VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED -> "Recording stopped: the video encoder failed. Close other camera apps and try again."
+            VideoRecordEvent.Finalize.ERROR_RECORDER_ERROR -> "Recording stopped: camera recorder error. Restart the app and try again."
+            VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> "Recording stopped: camera source became inactive."
+            VideoRecordEvent.Finalize.ERROR_INVALID_OUTPUT_OPTIONS -> "Recording stopped: invalid video file destination."
+            VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> "Recording stopped: no valid video data was created."
+            VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> "Recording reached the file size limit."
+            else -> "Recording failed (CameraX error " + event.error + "). " + (detail ?: "Check free storage, camera access and available memory.")
+        }
+    }
+
     private fun saveToDocuments(source: File): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
