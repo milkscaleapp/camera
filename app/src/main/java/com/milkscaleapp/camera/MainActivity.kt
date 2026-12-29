@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     private var accumulatedDurationMs = 0L
     private var segmentNumber = 0
     private var continueAfterSegment = false
+    private var segmentStartPending = false
     private var switchPending = false
     private var appLeaving = false
     private val handler = Handler(Looper.getMainLooper())
@@ -674,20 +675,82 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSegment() {
+        if (segmentStartPending || recording != null) return
         appLeaving = false
         val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
         val driveReady = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-        val githubReady = !GitHubTokenStore.get(this@MainActivity).isNullOrBlank()
+        val githubToken = GitHubTokenStore.get(this@MainActivity)
+        val githubReady = !githubToken.isNullOrBlank()
         if (!driveReady && !githubReady) {
             status.text = "Connect Google Drive or GitHub before recording."; return
         }
         val capture = video ?: run { status.text = "Camera is starting…"; return }
-        segmentNumber++
-        val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
-        countPrefs.edit().putInt("created", countPrefs.getInt("created", 0) + 1).apply()
-        val sequence = countPrefs.getInt("file_sequence", 0) + 1
-        countPrefs.edit().putInt("file_sequence", sequence).apply()
-        segmentNumber = sequence
+        segmentStartPending = true
+        status.text = "Checking existing video numbers…"
+        Thread {
+            var highest = 0
+            try {
+                highest = maxOf(highest, highestPhoneVideoNumber())
+            } catch (e: Exception) {
+                android.util.Log.w("CameraApp", "Could not scan Documents/Camera names", e)
+            }
+            if (driveReady && account?.email != null) {
+                try {
+                    highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email).map { it.name }))
+                } catch (e: Exception) {
+                    android.util.Log.w("CameraApp", "Could not scan Google Drive video names", e)
+                }
+            }
+            if (githubReady && !githubToken.isNullOrBlank()) {
+                try {
+                    highest = maxOf(highest, maxVideoNumber(GitHubReleaseUploader.listExistingVideoNames(githubToken)))
+                } catch (e: Exception) {
+                    android.util.Log.w("CameraApp", "Could not scan GitHub Library video names", e)
+                }
+            }
+            runOnUiThread {
+                segmentStartPending = false
+                if (isFinishing || isDestroyed || appLeaving || recording != null) return@runOnUiThread
+                val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
+                val sequence = maxOf(highest, countPrefs.getInt("file_sequence", 0)) + 1
+                countPrefs.edit()
+                    .putInt("file_sequence", sequence)
+                    .putInt("created", countPrefs.getInt("created", 0) + 1)
+                    .apply()
+                segmentNumber = sequence
+                beginSegmentRecording(capture, account, sequence)
+            }
+        }.start()
+    }
+
+    private fun maxVideoNumber(names: List<String>): Int {
+        val pattern = Regex("""(?:camera[-_ ]*|camera\\s*\\()?([0-9]+)\\)?\\.mp4$""", RegexOption.IGNORE_CASE)
+        return names.mapNotNull { name -> pattern.find(name)?.groupValues?.getOrNull(1)?.toIntOrNull() }.maxOrNull() ?: 0
+    }
+
+    private fun highestPhoneVideoNumber(): Int {
+        val names = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val projection = arrayOf(MediaStore.Video.Media.DISPLAY_NAME)
+            contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("Documents/Camera/%"),
+                null
+            )?.use { cursor ->
+                val column = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                if (column >= 0) while (cursor.moveToNext()) names.add(cursor.getString(column))
+            }
+        } else {
+            val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Camera")
+            folder.listFiles()?.filter { it.isFile }?.forEach { names.add(it.name) }
+        }
+        return maxVideoNumber(names)
+    }
+
+    private fun beginSegmentRecording(capture: VideoCapture<Recorder>, account: android.accounts.Account? = null, sequence: Int) {
+        val signedAccount = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
         val name = "Camera-" + sequence + ".mp4"
         // App-private cache: clips are not published to MediaStore, Gallery, or File Manager.
         val clipFile = File(cacheDir, name)
