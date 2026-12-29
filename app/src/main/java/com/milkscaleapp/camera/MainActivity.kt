@@ -20,6 +20,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.SeekBar
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
@@ -257,7 +258,15 @@ class MainActivity : AppCompatActivity() {
             true
         }
         val previewParams = LinearLayout.LayoutParams(-1, 0, 1f)
-        root.addView(preview, previewParams)
+        val previewFrame = FrameLayout(this).apply {
+            addView(preview, FrameLayout.LayoutParams(-1, -1))
+            flash.setPadding(dp(10), dp(10), dp(10), dp(10))
+            val flashParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END)
+            flashParams.topMargin = dp(12)
+            flashParams.marginEnd = dp(12)
+            addView(flash, flashParams)
+        }
+        root.addView(previewFrame, previewParams)
         root.addView(zoomLabel, LinearLayout.LayoutParams(-1, dp(24)))
         status = label("Connect Google Drive to enable recording", 13f).apply {
             gravity = Gravity.CENTER
@@ -265,12 +274,10 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(status)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        galleryButton = label("▧", 28f).apply {
+        galleryButton = action("") { showUploadQueue("phone") }.apply {
             gravity = Gravity.CENTER
             contentDescription = "Open gallery"
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { showUploadQueue("phone") }
+            setFontAwesomeIcon(this, R.drawable.ic_fa_image_landscape)
         }
         record = TextView(this).apply {
             text = "■"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -281,11 +288,9 @@ class MainActivity : AppCompatActivity() {
             }
             visibility = android.view.View.VISIBLE
         }
-        controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
-        flash.layoutParams = LinearLayout.LayoutParams(dp(48), dp(64))
-        controls.addView(flash)
-        switchButton = label("⇄", 28f).apply {
+        switchButton = label("⇄", 25f).apply {
             gravity = Gravity.CENTER
+            background = circle(Color.argb(105, 20, 20, 20), dp(1))
             contentDescription = "Switch front/back camera"
             isClickable = true
             isFocusable = true
