@@ -1118,8 +1118,6 @@ class MainActivity : AppCompatActivity() {
             val file = pendingFiles.firstOrNull { it.name == name }
             val percent = info.progress.getInt("progress", 0).coerceIn(0, 100)
             val running = info.state == androidx.work.WorkInfo.State.RUNNING
-            val bytesSent = info.progress.getLong("bytes_sent", 0L)
-            val bytesTotal = info.progress.getLong("bytes_total", 0L)
             val paused = pausePrefs.getBoolean(name, false)
             val shownPercent = if (running) percent else 0
             addVideoCard(
