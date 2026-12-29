@@ -657,8 +657,9 @@ class MainActivity : AppCompatActivity() {
         if (::drive.isInitialized) {
             val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
             val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-            setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload,
-                if (count > 0) Color.rgb(255, 193, 7) else if (connected) Color.rgb(90, 220, 150) else Color.WHITE)
+            // Connection and queue state must not recolor the Drive icon.
+            // Only a user tap selects it (blue); otherwise it stays white.
+            setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload)
         }
     }
 
@@ -689,7 +690,7 @@ class MainActivity : AppCompatActivity() {
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.visibility = android.view.View.VISIBLE
         val pending = File(filesDir, "pending_uploads").listFiles()?.count { it.isFile } ?: 0
-        setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload, Color.WHITE)
+        setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload)
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
         updateConnectionIndicators()
     }
