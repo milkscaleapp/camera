@@ -645,8 +645,9 @@ class MainActivity : AppCompatActivity() {
             val previewUseCase = previewBuilder.build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder()
                 // Prefer Full HD, falling back to the best supported lower quality.
-                .setQualitySelector(QualitySelector.fromOrderedList(listOf(Quality.FHD, Quality.HD, Quality.SD), FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
-                .setTargetVideoEncodingBitRate(4_000_000)
+                .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
+                // 720p at a restrained bitrate keeps 3-minute clips far smaller.
+                .setTargetVideoEncodingBitRate(1_500_000)
                 .build()
             video = VideoCapture.withOutput(recorder)
             try {
@@ -979,22 +980,11 @@ class MainActivity : AppCompatActivity() {
         if (file == null) "Size unavailable"
         else android.text.format.Formatter.formatShortFileSize(this, file.length())
 
-    private fun confirmCancelUpload(name: String, workId: java.util.UUID?, file: File?, target: String = "drive") {
-        AlertDialog.Builder(this)
-            .setTitle("Stop video upload?")
-            .setMessage("Do you want to stop uploading $name?")
-            .setNegativeButton("Keep uploading", null)
-            .setPositiveButton("Stop upload") { _, _ ->
-                if (workId != null) {
-                    getSharedPreferences("upload_cancellations", MODE_PRIVATE).edit()
-                        .putBoolean(workId.toString(), true).apply()
-                } else {
-                    file?.delete()
-                }
-                renderUploadQueue(latestUploadInfos,target)
-                Toast.makeText(this, "Upload stopped for $name", Toast.LENGTH_SHORT).show()
-            }
-            .show()
+    private fun toggleUploadPause(name: String, target: String) {
+        val prefs = getSharedPreferences("upload_pauses", MODE_PRIVATE)
+        val pause = !prefs.getBoolean(name, false)
+        prefs.edit().putBoolean(name, pause).apply()
+        renderUploadQueue(latestUploadInfos, target)
     }
 
     // Tap any queue row to stop only that video's upload; percentage and file size stay visible.
@@ -1005,6 +995,7 @@ class MainActivity : AppCompatActivity() {
         progress: Int = 0,
         sizeText: String = "Size unavailable",
         progressText: String? = null,
+        paused: Boolean = false,
         onTap: (() -> Unit)? = null
     ) {
         val row = LinearLayout(this).apply {
@@ -1018,7 +1009,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { onTap() }
             }
         }
-        row.addView(VideoFileIcon(this), LinearLayout.LayoutParams(dp(32), dp(38)))
+        row.addView(VideoFileIcon(this, paused), LinearLayout.LayoutParams(dp(32), dp(38)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, 0, 0)
@@ -1102,6 +1093,7 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
         val cancelPrefs = getSharedPreferences("upload_cancellations", MODE_PRIVATE)
+        val pausePrefs = getSharedPreferences("upload_pauses", MODE_PRIVATE)
         val visibleInfos = infos
             .filter { info ->
                 val destinations = info.tags.filter { it.startsWith("upload_target:") }.map { it.removePrefix("upload_target:") }
@@ -1128,17 +1120,15 @@ class MainActivity : AppCompatActivity() {
             val running = info.state == androidx.work.WorkInfo.State.RUNNING
             val bytesSent = info.progress.getLong("bytes_sent", 0L)
             val bytesTotal = info.progress.getLong("bytes_total", 0L)
-            val progressText = if (running && bytesTotal > 0L)
-                String.format(java.util.Locale.US, "%.1f / %.1f MB", bytesSent / 1_000_000.0, bytesTotal / 1_000_000.0)
-            else null
+            val paused = pausePrefs.getBoolean(name, false)
             val shownPercent = if (running) percent else 0
             addVideoCard(
-                list, name, videoMeta(file), shownPercent, fileSizeLabel(file), progressText
-            ) { confirmCancelUpload(name, info.id, file, target) }
+                list, name, videoMeta(file), shownPercent, fileSizeLabel(file), null, paused
+            ) { toggleUploadPause(name, target) }
         }
         untrackedPending.forEach { file ->
-            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file)) {
-                confirmCancelUpload(file.name, null, file, target)
+            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file), null, pausePrefs.getBoolean(file.name, false)) {
+                toggleUploadPause(file.name, target)
             }
         }
     }
@@ -1401,15 +1391,16 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
     // A folded-corner video file symbol with a clear white play mark.
-    private inner class VideoFileIcon(context: android.content.Context) : android.view.View(context) {
+    private inner class VideoFileIcon(context: android.content.Context, private val paused: Boolean = false) : android.view.View(context) {
         private val paper = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         private val play = android.graphics.Path()
         override fun onDraw(canvas: android.graphics.Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
-            paper.shader = android.graphics.LinearGradient(0f, 0f, w, h,
+            paper.shader = if (paused) null else android.graphics.LinearGradient(0f, 0f, w, h,
                 Color.rgb(205, 174, 255), Color.rgb(139, 82, 225), android.graphics.Shader.TileMode.CLAMP)
+            if (paused) paper.color = Color.rgb(205, 209, 216)
             canvas.drawRoundRect(0f, 0f, w, h, dp(9).toFloat(), dp(9).toFloat(), paper)
             paper.shader = null
             paper.color = Color.WHITE
