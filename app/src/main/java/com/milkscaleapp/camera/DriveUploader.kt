@@ -19,6 +19,7 @@ import java.net.URLEncoder
 data class DriveVideoFile(val id: String, val name: String, val size: String?, val modifiedTime: String?, val durationMillis: Long?)
 
 class UploadCancelledException : Exception("Upload cancelled by user")
+class UploadPausedException : Exception("Upload paused by user")
 
 object DriveUploader {
     private const val TAG = "DriveUploader"
@@ -35,6 +36,7 @@ object DriveUploader {
         shouldPause: () -> Boolean = { false }
     ): Boolean {
         if (shouldCancel()) throw UploadCancelledException()
+        if (shouldPause()) throw UploadPausedException()
         if (!file.exists() || file.length() == 0L) throw IOException("Video file missing or empty")
         if (!isOnline(context)) throw IOException("No internet connection")
         val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
@@ -82,10 +84,7 @@ object DriveUploader {
                     val buffer = ByteArray(4 * 1024 * 1024)
                     while (true) {
                         if (shouldCancel()) throw UploadCancelledException()
-                        while (shouldPause()) {
-                            if (shouldCancel()) throw UploadCancelledException()
-                            Thread.sleep(250L)
-                        }
+                        if (shouldPause()) throw UploadPausedException()
                         val count = input.read(buffer)
                         if (count < 0) break
                         out.write(buffer, 0, count)
