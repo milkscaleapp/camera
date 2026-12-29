@@ -184,7 +184,7 @@ class MainActivity : AppCompatActivity() {
                 .apply { setStroke(dp(1), Color.rgb(117,170,220)) }
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117,170,220)) }, LinearLayout.LayoutParams(-1, dp(1)))
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
-            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117,170,220)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(45,130,255)) }, LinearLayout.LayoutParams(-1, dp(2)))
         }
         topActionStrip.isLongClickable = true
         topActionStrip.setOnLongClickListener { toggleTopActions(); true }
@@ -324,6 +324,9 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(5), 0, dp(5), 0)
             setBackgroundColor(Color.rgb(28, 28, 28))
+            addView(android.view.View(this@MainActivity).apply {
+                setBackgroundColor(Color.rgb(45,130,255))
+            }, LinearLayout.LayoutParams(-1, dp(2)))
             val metricValues = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
