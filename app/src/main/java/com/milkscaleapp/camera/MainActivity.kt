@@ -348,7 +348,6 @@ class MainActivity : AppCompatActivity() {
                 background = null
                 setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
             }
-            addView(flash, LinearLayout.LayoutParams(dp(36), dp(36)))
         }
         val timerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -1114,7 +1113,11 @@ class MainActivity : AppCompatActivity() {
                     info.state != androidx.work.WorkInfo.State.CANCELLED &&
                     !cancelPrefs.getBoolean(info.id.toString(), false)
             }
-            .sortedWith(compareBy<androidx.work.WorkInfo> { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id.toString() })
+            .sortedWith(compareBy<androidx.work.WorkInfo> { info ->
+                val name = info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:").orEmpty()
+                pausePrefs.getBoolean(name, false)
+            }.thenBy { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }
+                .thenBy { it.id.toString() })
         val allQueuedNames = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
             .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         val cancelledNames = infos.filter { info -> cancelPrefs.getBoolean(info.id.toString(), false) && (info.tags.any { it == "upload_target:$target" } || info.tags.none { it.startsWith("upload_target:") }) }
