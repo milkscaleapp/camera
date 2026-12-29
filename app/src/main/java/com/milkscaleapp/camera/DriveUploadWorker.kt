@@ -103,6 +103,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
         } catch (e: UploadCancelledException) {
             Log.i("DriveUploadWorker", "Upload cancelled by user: $filePath")
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
+            pausePrefs.edit().remove(clip.name).apply()
             cancelPrefs.edit().remove(id.toString()).apply()
             Result.success()
         } catch (e: GoogleAuthException) {
