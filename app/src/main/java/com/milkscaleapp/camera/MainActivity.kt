@@ -23,7 +23,6 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.FocusMeteringAction
 import android.widget.LinearLayout
 import android.widget.FrameLayout
-import android.widget.SeekBar
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -60,7 +59,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var record: TextView
     private lateinit var drive: TextView
     private lateinit var github: TextView
-    private lateinit var queueButton: TextView
     private lateinit var offlineButton: TextView
     private lateinit var internetStatus: TextView
     private var connectivityManager: ConnectivityManager? = null
@@ -135,17 +133,12 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(0, bars.top, 0, bars.bottom + dp(12))
             insets
         }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0) }
         val brand = label("Camera", 18f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), 0, dp(6), 0) }
         drive = action("") {
             selectTopAction(drive)
             val signed = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
         }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(this, R.drawable.ic_fa_cloud_upload) }
-        queueButton = action("≡") { showUploadQueue("drive", true) }.apply {
-            contentDescription = "Show video upload queue"
-            visibility = android.view.View.GONE
-        }
         offlineButton = action("") { selectTopAction(offlineButton); showUploadQueue("phone") }.apply {
             contentDescription = "Phone Documents videos"
             setFontAwesomeIcon(this, R.drawable.ic_fa_mobile)
@@ -376,34 +369,8 @@ class MainActivity : AppCompatActivity() {
         restoreTopActionsVisibility()
         updateConnectionIndicators()
         registerInternetStatus()
-        fetchOnlineUiConfig()
     }
 
-
-    // Fetch UI-only settings from the Test branch. Native camera behavior remains local.
-    private fun fetchOnlineUiConfig() {
-        Thread {
-            try {
-                val url = java.net.URL("https://raw.githubusercontent.com/milkscaleapp/camera/main/config/ui.json")
-                val connection = url.openConnection() as java.net.HttpURLConnection
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
-                val json = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
-                val config = org.json.JSONObject(json)
-                runOnUiThread {
-                    val iconColor = config.optString("iconColor", "")
-                    if (iconColor.isNotBlank()) {
-                        try {
-                            val parsed = Color.parseColor(iconColor)
-                        } catch (_: IllegalArgumentException) { }
-                    }
-                }
-            } catch (_: Exception) {
-                // Keep built-in UI if offline or config is unavailable.
-            }
-        }.start()
-    }
 
     private fun toggleTopActions() {
         if (!::topActionGroup.isInitialized) return
@@ -617,14 +584,6 @@ class MainActivity : AppCompatActivity() {
     }
     @Deprecated("Google Sign-In callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == 702 && resultCode == RESULT_OK) {
-            val uri = data?.data
-            if (uri != null) {
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-                playVideoSource(uri, uri.lastPathSegment ?: "Video")
-            }
-            return
-        }
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 701) return
         try {
@@ -641,38 +600,9 @@ class MainActivity : AppCompatActivity() {
     private fun observeUploadQueueCount() {
         WorkManager.getInstance(this).getWorkInfosByTagLiveData("drive_upload").observe(this) { infos ->
             latestUploadInfos = infos
-            updateQueueCount(infos)
             if (uploadQueueDialogIsShowing() && uploadQueueModeQueue && uploadQueueSection == "drive") renderUploadQueue(infos,"drive")
         }
         updateQueueCount(latestUploadInfos)
-    }
-
-    private fun updateQueueCount(infos: List<androidx.work.WorkInfo>) {
-        val pendingFiles = File(filesDir, "pending_uploads").listFiles()?.filter { it.isFile } ?: emptyList()
-        val cancelPrefs = getSharedPreferences("upload_cancellations", MODE_PRIVATE)
-        val active = infos.filter {
-            it.state != androidx.work.WorkInfo.State.SUCCEEDED &&
-                it.state != androidx.work.WorkInfo.State.CANCELLED &&
-                !cancelPrefs.getBoolean(it.id.toString(), false)
-        }
-        val cancelledNames = infos.filter { cancelPrefs.getBoolean(it.id.toString(), false) }
-            .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }
-            .toSet()
-        val names = active.mapNotNull { info ->
-            info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:")
-        }.toMutableSet()
-        pendingFiles.filter { it.name !in cancelledNames }.forEach { names.add(it.name) }
-        val count = names.size
-        queueButton.text = if (count > 0) "☷ $count" else "☷"
-        queueButton.textSize = if (count > 0) 12f else 14f
-        queueButton.contentDescription = if (count > 0) "$count videos waiting or uploading" else "Upload queue is empty"
-        if (::drive.isInitialized) {
-            val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
-            val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-            // Connection and queue state must not recolor the Drive icon.
-            // Only a user tap selects it (blue); otherwise it stays white.
-            setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload)
-        }
     }
 
     private fun registerInternetStatus() {
@@ -701,7 +631,6 @@ class MainActivity : AppCompatActivity() {
         val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.visibility = android.view.View.VISIBLE
-        val pending = File(filesDir, "pending_uploads").listFiles()?.count { it.isFile } ?: 0
         setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload)
         if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
         updateConnectionIndicators()
@@ -828,7 +757,6 @@ class MainActivity : AppCompatActivity() {
                     record.visibility = android.view.View.VISIBLE
                     record.text = "■"
                     record.contentDescription = "Stop recording"
-                    val counts = getSharedPreferences("upload_counts", MODE_PRIVATE)
                     status.text = ""
                     zoomLabel.text = "%02d:%02d".format(accumulatedDurationMs / 60000L, (accumulatedDurationMs / 1000L) % 60L)
                     record.background = circle(Color.rgb(175, 20, 30), dp(4))
@@ -1048,13 +976,6 @@ class MainActivity : AppCompatActivity() {
     private var latestUploadInfos: List<androidx.work.WorkInfo> = emptyList()
     private fun uploadQueueDialogIsShowing(): Boolean = uploadQueueDialog?.isShowing == true
 
-    private fun styleVideoTab(selected: TextView, other: TextView) {
-        selected.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(225, 229, 235)); setStroke(dp(1), Color.rgb(150, 157, 167)) }
-        selected.setTextColor(Color.BLACK)
-        other.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.rgb(245, 246, 248)); setStroke(dp(1), Color.rgb(205, 209, 216)) }
-        other.setTextColor(Color.DKGRAY)
-    }
-
     private fun videoMeta(file: File?): String {
         if (file == null) return "Date and time unavailable"
         return java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
@@ -1200,7 +1121,6 @@ class MainActivity : AppCompatActivity() {
             .sortedWith(compareBy<androidx.work.WorkInfo> { info -> info.tags.firstOrNull { it.startsWith("queued_at:") }?.removePrefix("queued_at:")?.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id.toString() })
         val allQueuedNames = infos.filter { it.state != androidx.work.WorkInfo.State.SUCCEEDED && it.state != androidx.work.WorkInfo.State.CANCELLED }
             .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
-        val knownNames = visibleInfos.mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         val cancelledNames = infos.filter { info -> cancelPrefs.getBoolean(info.id.toString(), false) && (info.tags.any { it == "upload_target:$target" } || info.tags.none { it.startsWith("upload_target:") }) }
             .mapNotNull { info -> info.tags.firstOrNull { it.startsWith("upload_file:") }?.removePrefix("upload_file:") }.toSet()
         val untrackedPending = pendingFiles.filter { it.name !in allQueuedNames && it.name !in cancelledNames }
@@ -1398,7 +1318,7 @@ class MainActivity : AppCompatActivity() {
         rows.forEachIndexed { index,row -> addDriveVideoRow(list,row.second,row.third,index==rows.lastIndex,durations[row.first] ?: "") { playVideoSource(row.first,row.second) } }
     }
 
-    private fun renderPhoneQueue(list: LinearLayout, infos: List<androidx.work.WorkInfo> = emptyList()) {
+    private fun renderPhoneQueue(list: LinearLayout) {
         list.removeAllViews()
         list.gravity = Gravity.CENTER
         list.addView(label("No video in queue", 14f).apply {
@@ -1407,15 +1327,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(6), dp(14), dp(6), dp(14))
         }, LinearLayout.LayoutParams(-1, -2))
     }
-    private fun openPhoneVideoPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "video/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        try { startActivityForResult(intent, 702) }
-        catch (_: Exception) { Toast.makeText(this, "File Manager is unavailable", Toast.LENGTH_SHORT).show() }
-    }
-
     private fun playDriveVideo(fileId: String, name: String) {
         val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email ?: return
         Toast.makeText(this, "Opening $name…", Toast.LENGTH_SHORT).show()
@@ -1455,8 +1366,6 @@ class MainActivity : AppCompatActivity() {
         player.prepare()
         player.playWhenReady = true
     }
-
-    private fun showDriveFiles() = showUploadQueue("drive")
 
     private fun stopRecording() { continueAfterSegment = false; handler.removeCallbacks(autoStop); recording?.stop(); status.text = "" }
 
