@@ -31,7 +31,8 @@ object DriveUploader {
         file: File,
         accountName: String,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
-        shouldCancel: () -> Boolean = { false }
+        shouldCancel: () -> Boolean = { false },
+        shouldPause: () -> Boolean = { false }
     ): Boolean {
         if (shouldCancel()) throw UploadCancelledException()
         if (!file.exists() || file.length() == 0L) throw IOException("Video file missing or empty")
@@ -68,24 +69,28 @@ object DriveUploader {
             put.requestMethod = "PUT"
             put.doOutput = true
             put.connectTimeout = 30000
-            put.readTimeout = 180000
+            put.readTimeout = 600000
             put.setRequestProperty("Content-Type", "video/mp4")
             put.setRequestProperty("Connection", "keep-alive")
             put.useCaches = false
             put.setFixedLengthStreamingMode(file.length())
             var sent = 0L
             var lastReportedBytes = 0L
-            BufferedOutputStream(put.outputStream, 1024 * 1024).use { out ->
-                BufferedInputStream(file.inputStream(), 1024 * 1024).use { input ->
+            BufferedOutputStream(put.outputStream, 4 * 1024 * 1024).use { out ->
+                BufferedInputStream(file.inputStream(), 4 * 1024 * 1024).use { input ->
                     // Buffered 1 MiB blocks avoid a large allocation and keep transfer streaming.
-                    val buffer = ByteArray(1_000_000)
+                    val buffer = ByteArray(4 * 1024 * 1024)
                     while (true) {
                         if (shouldCancel()) throw UploadCancelledException()
+                        while (shouldPause()) {
+                            if (shouldCancel()) throw UploadCancelledException()
+                            Thread.sleep(250L)
+                        }
                         val count = input.read(buffer)
                         if (count < 0) break
                         out.write(buffer, 0, count)
                         sent += count
-                        if (sent - lastReportedBytes >= 1_000_000L || sent == file.length()) {
+                        if (sent - lastReportedBytes >= maxOf(1_000_000L, file.length() / 100L) || sent == file.length()) {
                             lastReportedBytes = sent
                             onProgress(sent, file.length())
                         }
