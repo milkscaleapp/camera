@@ -30,7 +30,7 @@ object DriveUploader {
         context: Context,
         file: File,
         accountName: String,
-        onProgress: (Int) -> Unit = {},
+        onProgress: (Long, Long) -> Unit = {},
         shouldCancel: () -> Boolean = { false }
     ): Boolean {
         if (shouldCancel()) throw UploadCancelledException()
@@ -74,21 +74,20 @@ object DriveUploader {
             put.useCaches = false
             put.setFixedLengthStreamingMode(file.length())
             var sent = 0L
-            var lastPercent = -1
+            var lastReportedBytes = 0L
             BufferedOutputStream(put.outputStream, 1024 * 1024).use { out ->
                 BufferedInputStream(file.inputStream(), 1024 * 1024).use { input ->
                     // Buffered 1 MiB blocks avoid a large allocation and keep transfer streaming.
-                    val buffer = ByteArray(1024 * 1024)
+                    val buffer = ByteArray(1_000_000)
                     while (true) {
                         if (shouldCancel()) throw UploadCancelledException()
                         val count = input.read(buffer)
                         if (count < 0) break
                         out.write(buffer, 0, count)
                         sent += count
-                        val percent = ((sent * 100L) / file.length()).toInt().coerceIn(0, 99)
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            onProgress(percent)
+                        if (sent - lastReportedBytes >= 1_000_000L || sent == file.length()) {
+                            lastReportedBytes = sent
+                            onProgress(sent, file.length())
                         }
                     }
                     out.flush()
@@ -101,7 +100,7 @@ object DriveUploader {
                 Log.e(TAG, "Drive upload HTTP $code: $body")
                 throw IOException("Drive upload HTTP $code: $body")
             }
-            onProgress(100)
+            onProgress(file.length(), file.length())
             Log.i(TAG, "Uploaded ${file.name}: $body")
             return true
         } finally {
