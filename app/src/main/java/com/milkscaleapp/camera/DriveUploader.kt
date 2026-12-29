@@ -66,50 +66,52 @@ object DriveUploader {
             init.disconnect()
         }
 
-        val put = URL(sessionUrl).openConnection() as HttpURLConnection
-        try {
-            put.requestMethod = "PUT"
-            put.doOutput = true
-            put.connectTimeout = 30000
-            put.readTimeout = 600000
-            put.setRequestProperty("Content-Type", "video/mp4")
-            put.setRequestProperty("Connection", "keep-alive")
-            put.useCaches = false
-            put.setFixedLengthStreamingMode(file.length())
-            var sent = 0L
-            var lastReportedBytes = 0L
-            BufferedOutputStream(put.outputStream, 4 * 1024 * 1024).use { out ->
-                BufferedInputStream(file.inputStream(), 4 * 1024 * 1024).use { input ->
-                    // Buffered 1 MiB blocks avoid a large allocation and keep transfer streaming.
-                    val buffer = ByteArray(4 * 1024 * 1024)
-                    while (true) {
-                        if (shouldCancel()) throw UploadCancelledException()
-                        if (shouldPause()) throw UploadPausedException()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        out.write(buffer, 0, count)
-                        sent += count
-                        if (sent - lastReportedBytes >= maxOf(1_000_000L, file.length() / 100L) || sent == file.length()) {
-                            lastReportedBytes = sent
-                            onProgress(sent, file.length())
-                        }
-                    }
-                    out.flush()
+        var sent = 0L
+        val total = file.length()
+        val chunkSize = 8 * 1024 * 1024
+        file.inputStream().buffered().use { input ->
+            while (sent < total) {
+                if (shouldCancel()) throw UploadCancelledException()
+                if (shouldPause()) throw UploadPausedException()
+                val wanted = minOf(chunkSize.toLong(), total - sent).toInt()
+                val chunk = ByteArray(wanted)
+                var offset = 0
+                while (offset < wanted) {
+                    val count = input.read(chunk, offset, wanted - offset)
+                    if (count < 0) throw IOException("Unexpected end of video while reading upload chunk")
+                    offset += count
                 }
+                val endByte = sent + wanted - 1L
+                val put = URL(sessionUrl).openConnection() as HttpURLConnection
+                try {
+                    put.requestMethod = "PUT"
+                    put.doOutput = true
+                    put.connectTimeout = 30000
+                    put.readTimeout = 180000
+                    put.useCaches = false
+                    put.setFixedLengthStreamingMode(wanted)
+                    put.setRequestProperty("Content-Type", "video/mp4")
+                    put.setRequestProperty("Content-Range", "bytes $sent-$endByte/$total")
+                    put.outputStream.use { output -> output.write(chunk); output.flush() }
+                    val code = put.responseCode
+                    val body = responseBody(put)
+                    if (code == 308) {
+                        // Google Drive accepted this chunk and is ready for the next range.
+                    } else if (code in 200..299 && endByte + 1L == total) {
+                        Log.i(TAG, "Drive upload completed for ${file.name}: $body")
+                    } else {
+                        Log.e(TAG, "Drive chunk upload HTTP $code at byte $sent: $body")
+                        throw IOException("Drive upload HTTP $code: $body")
+                    }
+                } finally {
+                    put.disconnect()
+                }
+                sent += wanted
+                onProgress(sent, total)
             }
-            if (shouldCancel()) throw UploadCancelledException()
-            val code = put.responseCode
-            val body = responseBody(put)
-            if (code !in 200..299) {
-                Log.e(TAG, "Drive upload HTTP $code: $body")
-                throw IOException("Drive upload HTTP $code: $body")
-            }
-            onProgress(file.length(), file.length())
-            Log.i(TAG, "Uploaded ${file.name}: $body")
-            return true
-        } finally {
-            put.disconnect()
         }
+        Log.i(TAG, "Uploaded ${file.name} ($sent/$total bytes)")
+        return true
     }
 
     fun listUploadedFiles(context: Context, accountName: String): List<DriveVideoFile> {
