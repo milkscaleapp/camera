@@ -74,10 +74,8 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             if (!githubToken.isNullOrBlank() && !stagePrefs.getBoolean(githubKey, false)) {
-                while (pausePrefs.getBoolean(clip.name, false)) {
-                    if (cancelPrefs.getBoolean(id.toString(), false)) throw UploadCancelledException()
-                    kotlinx.coroutines.delay(250L)
-                }
+                if (pausePrefs.getBoolean(clip.name, false)) throw UploadPausedException()
+                if (cancelPrefs.getBoolean(id.toString(), false)) throw UploadCancelledException()
                 if (cancelPrefs.getBoolean(id.toString(), false)) throw UploadCancelledException()
                 GitHubReleaseUploader.upload(
                     clip, githubToken,
@@ -99,6 +97,11 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
             pausePrefs.edit().remove(clip.name).apply()
+            Result.success()
+        } catch (e: UploadPausedException) {
+            // Finish this WorkManager chain slot so the next queued video can upload.
+            // The local file and completed destination stages are retained for resume.
+            Log.i("DriveUploadWorker", "Upload paused by user: $filePath")
             Result.success()
         } catch (e: UploadCancelledException) {
             Log.i("DriveUploadWorker", "Upload cancelled by user: $filePath")
