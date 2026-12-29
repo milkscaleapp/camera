@@ -320,6 +320,8 @@ class MainActivity : AppCompatActivity() {
             setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE, iconSizeDp = 22)
         }
         flash.gravity = Gravity.CENTER
+        flash.includeFontPadding = false
+        flash.translationY = dp(10).toFloat()
         controls.addView(flash, LinearLayout.LayoutParams(dp(40), dp(68)))
         switchButton.gravity = Gravity.CENTER
         controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(2) })
@@ -356,8 +358,8 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(3), dp(12), dp(3))
                 background = null
-                // Align the timer with the record button's visual center.
-                translationX = dp(6).toFloat()
+                // Position is calculated after layout from the actual record-button center.
+                translationX = 0f
             }
             addView(zoomLabel, LinearLayout.LayoutParams(-2, -2))
         }
@@ -374,6 +376,10 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(lowerPanel, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        // Keep the timer's center exactly above the record button, independent of screen width.
+        controls.post {
+            zoomLabel.translationX = record.left + record.width / 2f - controls.width / 2f
+        }
         val videoPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
         val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, videoPermission)
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
