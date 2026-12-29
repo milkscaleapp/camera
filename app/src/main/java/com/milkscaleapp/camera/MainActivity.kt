@@ -698,7 +698,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (driveReady && account?.email != null) {
                 try {
-                    highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email).map { it.name }))
+                    highest = maxOf(highest, maxVideoNumber(DriveUploader.listUploadedFiles(this, account.email!!).map { it.name }))
                 } catch (e: Exception) {
                     android.util.Log.w("CameraApp", "Could not scan Google Drive video names", e)
                 }
