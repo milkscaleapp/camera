@@ -159,7 +159,6 @@ class MainActivity : AppCompatActivity() {
         topActionGroup = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(flash, LinearLayout.LayoutParams(dp(42), dp(42)))
             addView(offlineButton, LinearLayout.LayoutParams(dp(42), dp(42)))
             addView(github, LinearLayout.LayoutParams(dp(42), dp(42)))
             addView(drive, LinearLayout.LayoutParams(dp(42), dp(42)))
@@ -194,6 +193,14 @@ class MainActivity : AppCompatActivity() {
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117, 170, 220)) }, LinearLayout.LayoutParams(-1, dp(1)))
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(117, 170, 220)) }, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        topActionStrip.isLongClickable = true
+        topActionStrip.setOnLongClickListener {
+            if (topActionGroup.visibility != android.view.View.VISIBLE) {
+                visibilityLock.visibility = android.view.View.VISIBLE
+                toggleTopActions()
+            }
+            true
         }
         root.addView(topActionStrip, LinearLayout.LayoutParams(-1, -2))
         preview = PreviewView(this).apply {
@@ -275,6 +282,8 @@ class MainActivity : AppCompatActivity() {
             visibility = android.view.View.VISIBLE
         }
         controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
+        flash.layoutParams = LinearLayout.LayoutParams(dp(48), dp(64))
+        controls.addView(flash)
         switchButton = label("⇄", 28f).apply {
             gravity = Gravity.CENTER
             contentDescription = "Switch front/back camera"
@@ -360,9 +369,11 @@ class MainActivity : AppCompatActivity() {
                 .setInterpolator(android.view.animation.AccelerateInterpolator())
                 .withEndAction {
                     topActionGroup.visibility = android.view.View.GONE
+                    visibilityLock.visibility = android.view.View.GONE
                     getSharedPreferences("camera_ui", MODE_PRIVATE).edit().putBoolean("top_actions_hidden", true).apply()
                 }.start()
         } else {
+            visibilityLock.visibility = android.view.View.VISIBLE
             topActionGroup.visibility = android.view.View.VISIBLE
             topActionGroup.translationX = distance
             topActionGroup.alpha = 0f
@@ -379,9 +390,11 @@ class MainActivity : AppCompatActivity() {
         val hidden = getSharedPreferences("camera_ui", MODE_PRIVATE).getBoolean("top_actions_hidden", false)
         if (hidden) {
             topActionGroup.visibility = android.view.View.GONE
+            visibilityLock.visibility = android.view.View.GONE
             setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock)
             visibilityLock.contentDescription = "Show camera controls"
         } else {
+            visibilityLock.visibility = android.view.View.VISIBLE
             setFontAwesomeIcon(visibilityLock, R.drawable.ic_fa_lock_open_slash)
             visibilityLock.contentDescription = "Hide camera controls; long press to show hidden controls"
         }
