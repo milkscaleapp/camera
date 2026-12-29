@@ -171,7 +171,9 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(3))
-            setBackgroundColor(Color.BLACK)
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
+                Color.rgb(35, 92, 190), Color.rgb(115, 70, 185), Color.rgb(205, 76, 145), Color.rgb(235, 145, 75)
+            ))
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(45,130,255)) }, LinearLayout.LayoutParams(-1, dp(2)))
         }
@@ -228,7 +230,7 @@ class MainActivity : AppCompatActivity() {
                             if (exposure != null && exposure.isExposureCompensationSupported) {
                                 val range = exposure.exposureCompensationRange
                                 // Smaller finger movement changes one supported exposure step.
-                                val steps = kotlin.math.round(-dy / dp(8).coerceAtLeast(1)).toInt()
+                                val steps = kotlin.math.round(-dy / dp(16).coerceAtLeast(1)).toInt()
                                 val target = (gestureStartExposure + steps).coerceIn(range.lower, range.upper)
                                 updateZoomLabel(exposureIndexOverride = target)
                                 camera?.cameraControl?.setExposureCompensationIndex(target)
@@ -287,7 +289,7 @@ class MainActivity : AppCompatActivity() {
         switchButton = action("") {}.apply {
             gravity = Gravity.CENTER
             background = null
-            setFontAwesomeIcon(this, R.drawable.ic_fa_camera_rotate)
+            setFontAwesomeIcon(this, R.drawable.ic_fa_camera_rotate, iconSizeDp = 44)
             contentDescription = "Switch front/back camera"
             isClickable = true
             isFocusable = true
@@ -355,13 +357,13 @@ class MainActivity : AppCompatActivity() {
         val lowerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
+            addView(android.view.View(this@MainActivity).apply {
+                setBackgroundColor(Color.rgb(45,130,255))
+            }, LinearLayout.LayoutParams(-1, dp(2)))
             addView(metricRow, LinearLayout.LayoutParams(-1, dp(30)))
             addView(status)
             addView(timerRow, LinearLayout.LayoutParams(-1, dp(34)))
             addView(controls)
-            addView(android.view.View(this@MainActivity).apply {
-                setBackgroundColor(Color.rgb(45,130,255))
-            }, LinearLayout.LayoutParams(-1, dp(2)))
         }
         root.addView(lowerPanel, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
@@ -414,7 +416,7 @@ class MainActivity : AppCompatActivity() {
             index * step.numerator.toFloat() / step.denominator.toFloat()
         } else 0f
         exposureMetricValue?.text = if (kotlin.math.abs(evStops) < 0.005f) "1.0x"
-            else "%+.2f".format(evStops)
+            else "%+.1f".format(evStops)
     }
 
     private var zoomMetricValue: TextView? = null
@@ -1434,9 +1436,9 @@ class MainActivity : AppCompatActivity() {
                 val badgeHeight = dp(9).toFloat()
                 val left = (w - badgeWidth) / 2f
                 val top = h - badgeHeight - dp(1)
-                durationPaint.color = Color.argb(205, 28, 31, 36)
+                durationPaint.color = Color.argb(150, 255, 255, 255)
                 canvas.drawRoundRect(left, top, left + badgeWidth, top + badgeHeight, dp(2).toFloat(), dp(2).toFloat(), durationPaint)
-                durationPaint.color = Color.WHITE
+                durationPaint.color = Color.rgb(35, 38, 44)
                 canvas.drawText(durationText, w / 2f, top + badgeHeight - dp(2), durationPaint)
             }
         }
