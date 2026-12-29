@@ -207,32 +207,44 @@ class MainActivity : AppCompatActivity() {
         var gestureStartX = 0f
         var gestureStartY = 0f
         var gestureStartZoom = 1f
-        var horizontalGesture = false
+        var gestureStartExposure = 0
+        var activeGesture = 0 // 0=none, 1=zoom, 2=exposure
         preview.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     gestureStartX = event.x
                     gestureStartY = event.y
                     gestureStartZoom = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
-                    horizontalGesture = false
+                    gestureStartExposure = camera?.cameraInfo?.exposureState?.exposureCompensationIndex ?: 0
+                    activeGesture = 0
                 }
-                MotionEvent.ACTION_POINTER_DOWN -> horizontalGesture = false
+                MotionEvent.ACTION_POINTER_DOWN -> activeGesture = 0
                 MotionEvent.ACTION_MOVE -> {
                     if (event.pointerCount == 1) {
                         val dx = event.x - gestureStartX
                         val dy = event.y - gestureStartY
-                        if (!horizontalGesture && kotlin.math.abs(dx) > dp(8) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) horizontalGesture = true
-                        if (horizontalGesture) {
+                        if (activeGesture == 0 && (kotlin.math.abs(dx) > dp(10) || kotlin.math.abs(dy) > dp(10))) {
+                            activeGesture = if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) 1 else 2
+                        }
+                        if (activeGesture == 1) {
                             val limits = camera?.cameraInfo?.zoomState?.value
                             if (limits != null) {
                                 val factor = Math.pow(2.0, (dx / view.width.coerceAtLeast(1)) * 2.0).toFloat()
                                 camera?.cameraControl?.setZoomRatio((gestureStartZoom * factor).coerceIn(limits.minZoomRatio, limits.maxZoomRatio))
                             }
+                        } else if (activeGesture == 2) {
+                            val exposure = camera?.cameraInfo?.exposureState
+                            if (exposure != null && exposure.isExposureCompensationSupported) {
+                                val range = exposure.exposureCompensationRange
+                                val steps = ((-dy / dp(28).coerceAtLeast(1)).toInt())
+                                val target = (gestureStartExposure + steps).coerceIn(range.lower, range.upper)
+                                camera?.cameraControl?.setExposureCompensationIndex(target)
+                            }
                         }
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!horizontalGesture && kotlin.math.abs(event.x - gestureStartX) < dp(12) && kotlin.math.abs(event.y - gestureStartY) < dp(12)) {
+                    if (activeGesture == 0 && kotlin.math.abs(event.x - gestureStartX) < dp(12) && kotlin.math.abs(event.y - gestureStartY) < dp(12)) {
                         try {
                             val point = preview.meteringPointFactory.createPoint(event.x, event.y)
                             camera?.cameraControl?.startFocusAndMetering(
@@ -240,9 +252,9 @@ class MainActivity : AppCompatActivity() {
                             )
                         } catch (e: Exception) { android.util.Log.w("CameraApp", "Tap autofocus unavailable", e) }
                     }
-                    horizontalGesture = false
+                    activeGesture = 0
                 }
-                MotionEvent.ACTION_CANCEL -> horizontalGesture = false
+                MotionEvent.ACTION_CANCEL -> activeGesture = 0
             }
             true
         }
@@ -312,17 +324,22 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(5), 0, dp(5), 0)
             setBackgroundColor(Color.rgb(28, 28, 28))
-            val zoomBox = metricBox(R.drawable.ic_metric_zoom, "1.0x")
-            zoomBox.first.contentDescription = "Zoom"
-            zoomBox.second.contentDescription = "Zoom ratio"
-            addView(zoomBox.first, LinearLayout.LayoutParams(dp(25), dp(25)))
-            addView(zoomBox.second, LinearLayout.LayoutParams(dp(42), -1))
+            val metricValues = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val zoomValue = metricText("1.0x")
+                zoomMetricValue = zoomValue
+                addView(zoomValue, LinearLayout.LayoutParams(-2, -1))
+                addView(label(" • ", 11f).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setTextColor(Color.WHITE)
+                }, LinearLayout.LayoutParams(-2, -1))
+                val exposureValue = metricText("1.00")
+                exposureMetricValue = exposureValue
+                addView(exposureValue, LinearLayout.LayoutParams(-2, -1))
+            }
+            addView(metricValues, LinearLayout.LayoutParams(0, -1, 1f))
             addView(zoomLabel, LinearLayout.LayoutParams(0, -1, 1f))
-            val evBox = metricBox(R.drawable.ic_metric_sun, "1.00")
-            evBox.first.contentDescription = "Exposure"
-            evBox.second.contentDescription = "Exposure value"
-            addView(evBox.first, LinearLayout.LayoutParams(dp(25), dp(25)))
-            addView(evBox.second, LinearLayout.LayoutParams(dp(42), -1))
             flash.apply {
                 setPadding(0, 0, 0, 0)
                 background = null
@@ -419,23 +436,11 @@ class MainActivity : AppCompatActivity() {
     private var zoomMetricValue: TextView? = null
     private var exposureMetricValue: TextView? = null
 
-    private fun metricBox(iconRes: Int, initialValue: String): Pair<TextView, TextView> {
-        val iconView = TextView(this).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(3).toFloat() }
-            val icon = androidx.core.content.ContextCompat.getDrawable(this@MainActivity, iconRes)?.mutate()
-            icon?.setTint(Color.BLACK)
-            icon?.setBounds(0, 0, dp(17), dp(17))
-            setCompoundDrawables(icon, null, null, null)
-        }
-        val valueView = label(initialValue, 11f).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(4), 0, dp(2), 0)
-        }
-        if (iconRes == R.drawable.ic_metric_zoom) zoomMetricValue = valueView else exposureMetricValue = valueView
-        return Pair(iconView, valueView)
+    private fun metricText(initialValue: String): TextView = label(initialValue, 11f).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setTextColor(Color.WHITE)
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setPadding(0, 0, dp(2), 0)
     }
 
     private fun setFontAwesomeIcon(view: TextView, resource: Int, tint: Int? = null) {
