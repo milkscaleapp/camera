@@ -171,9 +171,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(3))
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
-                Color.rgb(22, 54, 99), Color.rgb(35, 91, 158), Color.rgb(22, 54, 99)
-            ))
+            setBackgroundColor(Color.rgb(16, 42, 76))
             addView(actionRow, LinearLayout.LayoutParams(-1, dp(42)))
             addView(android.view.View(this@MainActivity).apply { setBackgroundColor(Color.rgb(45,130,255)) }, LinearLayout.LayoutParams(-1, dp(2)))
         }
@@ -321,8 +319,10 @@ class MainActivity : AppCompatActivity() {
             background = null
             setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE, iconSizeDp = 22)
         }
-        controls.addView(flash, LinearLayout.LayoutParams(dp(44), dp(64)))
-        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(8) })
+        flash.gravity = Gravity.CENTER
+        controls.addView(flash, LinearLayout.LayoutParams(dp(40), dp(68)))
+        switchButton.gravity = Gravity.CENTER
+        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(2) })
         val metricRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -356,6 +356,8 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(3), dp(12), dp(3))
                 background = null
+                // Align the timer with the record button's visual center.
+                translationX = dp(6).toFloat()
             }
             addView(zoomLabel, LinearLayout.LayoutParams(-2, -2))
         }
@@ -1002,6 +1004,22 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("upload_pauses", MODE_PRIVATE)
         val pause = !prefs.getBoolean(name, false)
         prefs.edit().putBoolean(name, pause).apply()
+        if (!pause) {
+            val existing = latestUploadInfos.firstOrNull { info ->
+                info.tags.any { it == "upload_file:$name" } &&
+                    info.state != androidx.work.WorkInfo.State.SUCCEEDED &&
+                    info.state != androidx.work.WorkInfo.State.CANCELLED
+            }
+            // A paused worker completes its slot so the next clip can run.
+            // Re-append the file only after that worker has left the queue.
+            if (existing == null) {
+                val file = File(filesDir, "pending_uploads/$name")
+                if (file.isFile) {
+                    val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email.orEmpty()
+                    enqueueUpload(file.absolutePath, account)
+                }
+            }
+        }
         renderUploadQueue(latestUploadInfos, target)
     }
 
