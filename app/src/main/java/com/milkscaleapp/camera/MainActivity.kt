@@ -1282,6 +1282,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val rows=mutableListOf<Triple<Uri,String,String>>()
+        val durations = mutableMapOf<Uri, String>()
         try {
             // Refresh MediaStore on every open and ignore stale records for deleted files.
             val dataColumn = MediaStore.Video.Media.DATA
@@ -1291,7 +1292,6 @@ class MainActivity : AppCompatActivity() {
                 val idCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID); val nameCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
                 val sizeCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE); val dateCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
                 val pathCol=cursor.getColumnIndexOrThrow(dataColumn); val durationCol=cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
-                val durations = mutableMapOf<Uri, String>()
                 while(cursor.moveToNext()) {
                     val path=cursor.getString(pathCol)
                     if (path.isNullOrBlank() || !File(path).isFile) continue
