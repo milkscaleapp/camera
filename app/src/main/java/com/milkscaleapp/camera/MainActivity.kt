@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
         val brand = label("Camera", 18f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), 0, dp(6), 0) }
         drive = action("") {
             selectTopAction(drive)
-            val signed = GoogleSignIn.getLastSignedInAccount(this)
+            val signed = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
             if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
         }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(this, R.drawable.ic_fa_cloud_upload) }
         queueButton = action("≡") { showUploadQueue("drive", true) }.apply {
@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Phone Documents videos"
             setFontAwesomeIcon(this, R.drawable.ic_fa_mobile)
         }
-        github = action("") { selectTopAction(github); if (!GitHubTokenStore.get(this).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
+        github = action("") { selectTopAction(github); if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
             contentDescription = "GitHub shared video library"
             setFontAwesomeIcon(this, R.drawable.ic_fa_folder_open)
         }
@@ -443,16 +443,16 @@ class MainActivity : AppCompatActivity() {
         if (::phoneBase.isInitialized) {
             val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
             phoneBase.background = GradientDrawable().apply {
-                setColor(if (ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED) Color.rgb(65,220,130) else Color.RED)
+                setColor(if (ContextCompat.checkSelfPermission(this@MainActivity, p) == PackageManager.PERMISSION_GRANTED) Color.rgb(65,220,130) else Color.RED)
                 cornerRadius = dp(8).toFloat()
             }
         }
         if (::githubBase.isInitialized) githubBase.background = GradientDrawable().apply {
-            setColor(if (!GitHubTokenStore.get(this).isNullOrBlank()) Color.rgb(65,220,130) else Color.RED)
+            setColor(if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) Color.rgb(65,220,130) else Color.RED)
             cornerRadius = dp(8).toFloat()
         }
         if (::driveBase.isInitialized) {
-            val account = GoogleSignIn.getLastSignedInAccount(this)
+            val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
             val ok = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
             driveBase.background = GradientDrawable().apply {
                 setColor(if (ok) Color.rgb(65,220,130) else Color.RED)
@@ -473,7 +473,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateGitHubLabel() {
         if (::github.isInitialized) {
-            val connected = !GitHubTokenStore.get(this).isNullOrBlank()
+            val connected = !GitHubTokenStore.get(this@MainActivity).isNullOrBlank()
             setFontAwesomeIcon(github, R.drawable.ic_fa_folder_open)
             github.contentDescription = if (connected) "GitHub video backup connected" else "Connect GitHub video backup"
             updateConnectionIndicators()
@@ -481,7 +481,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showGitHubConnection() {
-        if (!GitHubTokenStore.get(this).isNullOrBlank()) {
+        if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) {
             AlertDialog.Builder(this)
                 .setTitle("GitHub video backup")
                 .setMessage("GitHub is connected. You can change the token or disconnect the account.")
@@ -603,7 +603,7 @@ class MainActivity : AppCompatActivity() {
         queueButton.textSize = if (count > 0) 12f else 14f
         queueButton.contentDescription = if (count > 0) "$count videos waiting or uploading" else "Upload queue is empty"
         if (::drive.isInitialized) {
-            val account = GoogleSignIn.getLastSignedInAccount(this)
+            val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
             val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
             setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload,
                 if (count > 0) Color.rgb(255, 193, 7) else if (connected) Color.rgb(90, 220, 150) else Color.WHITE)
@@ -633,7 +633,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateDriveLabel() {
-        val account = GoogleSignIn.getLastSignedInAccount(this)
+        val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.visibility = android.view.View.VISIBLE
         val pending = File(filesDir, "pending_uploads").listFiles()?.count { it.isFile } ?: 0
@@ -659,9 +659,9 @@ class MainActivity : AppCompatActivity() {
                 camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
                 torch = false
                 updateZoomLabel()
-                val account = GoogleSignIn.getLastSignedInAccount(this)
+                val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
                 val driveReady = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-                val githubReady = !GitHubTokenStore.get(this).isNullOrBlank()
+                val githubReady = !GitHubTokenStore.get(this@MainActivity).isNullOrBlank()
                 if ((driveReady || githubReady) && recording == null) {
                     startSegment()
                 } else {
@@ -673,9 +673,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun startSegment() {
         appLeaving = false
-        val account = GoogleSignIn.getLastSignedInAccount(this)
+        val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
         val driveReady = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
-        val githubReady = !GitHubTokenStore.get(this).isNullOrBlank()
+        val githubReady = !GitHubTokenStore.get(this@MainActivity).isNullOrBlank()
         if (!driveReady && !githubReady) {
             status.text = "Connect Google Drive or GitHub before recording."; return
         }
@@ -1236,7 +1236,7 @@ class MainActivity : AppCompatActivity() {
         list.gravity = Gravity.TOP
         list.minimumHeight = dp(420)
 
-        val account = GoogleSignIn.getLastSignedInAccount(this)?.email
+        val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email
         if (account == null) {
             list.minimumHeight = dp(420)
             list.addView(label("Google Drive is not connected.", 12f).apply {
@@ -1405,7 +1405,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun playDriveVideo(fileId: String, name: String) {
-        val account = GoogleSignIn.getLastSignedInAccount(this)?.email ?: return
+        val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email ?: return
         Toast.makeText(this, "Opening $name…", Toast.LENGTH_SHORT).show()
         Thread {
             try {
