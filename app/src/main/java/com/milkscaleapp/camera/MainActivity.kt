@@ -200,8 +200,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(10).toFloat() }
+            setPadding(0, 0, 0, 0)
+            background = null
             contentDescription = "Recording timer"
         }
         var gestureStartX = 0f
@@ -742,6 +742,7 @@ class MainActivity : AppCompatActivity() {
         // Drive/GitHub scans happen in parallel and only adjust the next clip number.
         segmentStartPending = true
         val countPrefs = getSharedPreferences("upload_counts", MODE_PRIVATE)
+        val needsInitialScan = nextVideoSequence == 0
         val savedNext = (countPrefs.getInt("file_sequence", 0) + 1).coerceAtLeast(1)
         val sequence = if (nextVideoSequence > 0) nextVideoSequence else savedNext
         nextVideoSequence = sequence + 1
@@ -752,7 +753,7 @@ class MainActivity : AppCompatActivity() {
         segmentNumber = sequence
         segmentStartPending = false
         beginSegmentRecording(capture, account, sequence)
-        if (sequence == 1 && countPrefs.getInt("created", 0) == 1) {
+        if (needsInitialScan) {
             Thread {
                 var highest = 0
                 try { highest = maxOf(highest, highestPhoneVideoNumber()) } catch (e: Exception) {
