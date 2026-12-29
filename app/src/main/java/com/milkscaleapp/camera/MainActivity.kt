@@ -84,7 +84,6 @@ class MainActivity : AppCompatActivity() {
     private var torch = false
     private var started = 0L
     private var accumulatedDurationMs = 0L
-    private var segmentNumber = 0
     private var nextVideoSequence = 0
     private var continueAfterSegment = false
     private var segmentStartPending = false
@@ -590,7 +589,6 @@ class MainActivity : AppCompatActivity() {
             val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
             if (account.email == null || !GoogleSignIn.hasPermissions(account, scope)) status.text = "Drive permission was not granted."
             else {
-                getSharedPreferences("drive", MODE_PRIVATE).edit().putString("account", account.email).apply()
                 updateDriveLabel()
                 Toast.makeText(this, "Google Drive connected", Toast.LENGTH_SHORT).show()
                 if (video != null && recording == null) startSegment()
@@ -687,11 +685,7 @@ class MainActivity : AppCompatActivity() {
         val savedNext = (countPrefs.getInt("file_sequence", 0) + 1).coerceAtLeast(1)
         val sequence = if (nextVideoSequence > 0) nextVideoSequence else savedNext
         nextVideoSequence = sequence + 1
-        countPrefs.edit()
-            .putInt("file_sequence", sequence)
-            .putInt("created", countPrefs.getInt("created", 0) + 1)
-            .apply()
-        segmentNumber = sequence
+        countPrefs.edit().putInt("file_sequence", sequence).apply()
         segmentStartPending = false
         beginSegmentRecording(capture, account, sequence)
         if (needsInitialScan) {
