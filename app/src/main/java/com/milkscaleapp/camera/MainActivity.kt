@@ -949,6 +949,8 @@ class MainActivity : AppCompatActivity() {
             if (!folder.exists() && !folder.mkdirs()) return null
             val destination = File(folder, source.name)
             source.copyTo(destination, overwrite = true)
+            // Preserve the original clip timestamp for the upload queue's date/time.
+            destination.setLastModified(source.lastModified())
             destination
         } catch (e: Exception) {
             android.util.Log.e("CameraApp", "Could not persist clip for Drive upload", e)
@@ -1152,7 +1154,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(label(progressText ?: "$progress% of $sizeText", 10.5f).apply {
+        heading.addView(label(if (progress > 0) "$progress% • $sizeText" else sizeText, 10.5f).apply {
             setTextColor(Color.rgb(76, 83, 94))
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -1246,21 +1248,15 @@ class MainActivity : AppCompatActivity() {
             val paused = pausePrefs.getBoolean(name, false)
             val shownPercent = if (running) percent else 0
             val failure = getSharedPreferences("upload_errors", MODE_PRIVATE).getString(name, null)
-            val stateText = when {
-                running -> null
-                !failure.isNullOrBlank() -> "Retrying • " + failure.take(55)
-                paused -> "Paused • Tap to resume"
-                else -> "Waiting to upload • Tap to retry"
-            }
+            // Keep queue rows clean: show actual file size and capture date/time,
+            // not a misleading "waiting to download / tap to retry" instruction.
+            val displayPercent = if (running) shownPercent else 0
             addVideoCard(
-                list, name, videoMeta(file), shownPercent, fileSizeLabel(file), stateText, paused
+                list, name, videoMeta(file), displayPercent, fileSizeLabel(file), null, paused
             ) { toggleUploadPause(name, target) }
         }
-        val errorPrefs = getSharedPreferences("upload_errors", MODE_PRIVATE)
         untrackedPending.forEach { file ->
-            val failure = errorPrefs.getString(file.name, null)
-            val hint = if (failure.isNullOrBlank()) "Waiting to upload • Tap to retry" else "Upload failed • " + failure.take(55) + " • Tap to retry"
-            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file), hint, pausePrefs.getBoolean(file.name, false)) {
+            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file), null, pausePrefs.getBoolean(file.name, false)) {
                 toggleUploadPause(file.name, target)
             }
         }
