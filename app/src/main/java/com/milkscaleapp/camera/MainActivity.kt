@@ -373,7 +373,9 @@ class MainActivity : AppCompatActivity() {
             zoomLabel.translationX = record.left + record.width / 2f - controls.width / 2f
         }
         val videoPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
-        val required = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, videoPermission)
+        val requiredPermissions = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, videoPermission)
+        if (Build.VERSION.SDK_INT >= 33) requiredPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        val required = requiredPermissions.toTypedArray()
         if (required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) bindCamera()
         else permissions.launch(required)
         updateDriveLabel()
