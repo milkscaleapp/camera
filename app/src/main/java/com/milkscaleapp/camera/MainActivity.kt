@@ -321,7 +321,7 @@ class MainActivity : AppCompatActivity() {
         }
         flash.gravity = Gravity.CENTER
         flash.includeFontPadding = false
-        flash.translationY = dp(10).toFloat()
+        flash.translationY = 0f
         controls.addView(flash, LinearLayout.LayoutParams(dp(40), dp(68)))
         switchButton.gravity = Gravity.CENTER
         controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(2) })
@@ -938,32 +938,39 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         val pageTitle = when(section) { "drive" -> "Google Drive"; "github" -> "Shared Library"; else -> "Phone Videos" }
-        val dialog = AlertDialog.Builder(this).setTitle(pageTitle).setView(content).create()
+        // Use a fully custom dialog layout so the Close action is anchored to the true bottom edge.
+        val dialog = android.app.Dialog(this)
+        val titleBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(2), dp(6), dp(8))
+            addView(label(pageTitle, 18f).apply {
+                setTextColor(Color.rgb(28, 31, 36))
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        }
+        content.addView(titleBar, 0, LinearLayout.LayoutParams(-1, dp(48)))
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            gravity = Gravity.END or Gravity.BOTTOM
             setPadding(0, 0, 0, 0)
         }
         val closeButton = action("CLOSE") { dialog.dismiss() }.apply {
             setTextColor(Color.rgb(0, 121, 107))
-            setPadding(0, 0, 0, 0)
+            setPadding(dp(10), 0, dp(4), 0)
+            gravity = Gravity.CENTER
         }
-        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44)).apply { gravity = Gravity.BOTTOM or Gravity.END })
-        content.addView(footer, LinearLayout.LayoutParams(-1, dp(50)))
-        dialog.show()
+        footer.addView(closeButton, LinearLayout.LayoutParams(-2, dp(44)))
+        content.addView(footer, LinearLayout.LayoutParams(-1, dp(44)))
+        dialog.setContentView(content)
         val dialogHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        content.layoutParams = android.view.ViewGroup.LayoutParams(-1, dialogHeight)
         dialog.window?.apply {
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
             setLayout(-1, dialogHeight)
         }
-        // Keep the queue content within the dialog's available area (below its title).
-        // The weighted list takes the remaining height and the Close action stays at bottom-right.
-        val availableContentHeight = (dialogHeight - dp(72)).coerceAtLeast(dp(260))
-        content.layoutParams = content.layoutParams?.apply {
-            width = -1
-            height = availableContentHeight
-        } ?: android.widget.FrameLayout.LayoutParams(-1, availableContentHeight)
-        content.requestLayout()
+        dialog.show()
+        dialog.window?.setLayout(-1, dialogHeight)
         uploadQueueDialog=dialog; uploadQueueContainer=list
         uploadQueueSection=section; uploadQueueModeQueue=initialQueue
         fun paint(selected: TextView, other: TextView) {
