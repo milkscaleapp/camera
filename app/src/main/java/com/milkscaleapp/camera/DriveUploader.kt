@@ -38,49 +38,88 @@ object DriveUploader {
         if (shouldCancel()) throw UploadCancelledException()
         if (shouldPause()) throw UploadPausedException()
         if (!file.exists() || file.length() == 0L) throw IOException("Video file missing or empty")
-        if (!isOnline(context)) throw IOException("No internet connection")
-        val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
-        val folderId = findOrCreateFolder(token)
+        if (!isOnline(context)) throw IOException("No validated internet connection")
 
-        val init = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,parents")
-            .openConnection() as HttpURLConnection
-        val sessionUrl: String
-        try {
-            init.requestMethod = "POST"
-            init.doOutput = true
-            init.connectTimeout = 30000
-            init.readTimeout = 30000
-            init.setRequestProperty("Authorization", "Bearer $token")
-            init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
-            init.setRequestProperty("X-Upload-Content-Length", file.length().toString())
-            init.outputStream.use {
-                it.write(JSONObject().put("name", file.name).put("mimeType", "video/mp4")
-                    .put("parents", JSONArray().put(folderId)).toString().toByteArray())
+        val token = GoogleAuthUtil.getToken(context, Account(accountName, "com.google"), DRIVE_SCOPE)
+        val sessionPrefs = context.getSharedPreferences("drive_upload_sessions", Context.MODE_PRIVATE)
+        val sessionKey = file.name
+        val total = file.length()
+        var sessionUrl = sessionPrefs.getString(sessionKey, null)
+        var sent = 0L
+
+        // Resume an earlier Drive session after pause, process death, or a retry.
+        if (!sessionUrl.isNullOrBlank()) {
+            try {
+                val status = URL(sessionUrl).openConnection() as HttpURLConnection
+                try {
+                    status.requestMethod = "PUT"
+                    status.doOutput = true
+                    status.connectTimeout = 20000
+                    status.readTimeout = 30000
+                    status.setRequestProperty("Authorization", "Bearer $token")
+                    status.setRequestProperty("Content-Length", "0")
+                    status.setRequestProperty("Content-Range", "bytes */$total")
+                    status.outputStream.use { }
+                    val code = status.responseCode
+                    val body = responseBody(status)
+                    if (code == 308) {
+                        sent = acknowledgedBytes(status.getHeaderField("Range"))
+                    } else if (code in 200..299) {
+                        sessionPrefs.edit().remove(sessionKey).apply()
+                        onProgress(total, total)
+                        return true
+                    } else {
+                        throw IOException("Drive resume check HTTP $code: $body")
+                    }
+                } finally {
+                    status.disconnect()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Saved Drive session could not resume; starting a fresh session", e)
+                sessionPrefs.edit().remove(sessionKey).apply()
+                sessionUrl = null
+                sent = 0L
             }
-            val code = init.responseCode
-            val body = responseBody(init)
-            if (code !in 200..299) throw IOException("Drive upload session HTTP $code: $body")
-            sessionUrl = init.getHeaderField("Location") ?: throw IOException("Drive did not return upload session")
-        } finally {
-            init.disconnect()
         }
 
-        var sent = 0L
-        val total = file.length()
-        val chunkSize = 8 * 1024 * 1024
-        file.inputStream().buffered().use { input ->
+        if (sessionUrl.isNullOrBlank()) {
+            val folderId = findOrCreateFolder(token)
+            val init = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,parents")
+                .openConnection() as HttpURLConnection
+            try {
+                init.requestMethod = "POST"
+                init.doOutput = true
+                init.connectTimeout = 30000
+                init.readTimeout = 30000
+                init.setRequestProperty("Authorization", "Bearer $token")
+                init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
+                init.setRequestProperty("X-Upload-Content-Length", total.toString())
+                init.outputStream.use {
+                    it.write(JSONObject().put("name", file.name).put("mimeType", "video/mp4")
+                        .put("parents", JSONArray().put(folderId)).toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = init.responseCode
+                val body = responseBody(init)
+                if (code !in 200..299) throw IOException("Drive upload session HTTP $code: $body")
+                sessionUrl = init.getHeaderField("Location") ?: throw IOException("Drive did not return upload session")
+                sessionPrefs.edit().putString(sessionKey, sessionUrl).apply()
+            } finally {
+                init.disconnect()
+            }
+        }
+
+        // Google Drive requires resumable chunks to be multiples of 256 KiB.
+        // 4 MiB chunks are more reliable on mobile data than large 8 MiB requests.
+        val chunkSize = 4 * 1024 * 1024
+        java.io.RandomAccessFile(file, "r").use { input ->
             while (sent < total) {
                 if (shouldCancel()) throw UploadCancelledException()
                 if (shouldPause()) throw UploadPausedException()
                 val wanted = minOf(chunkSize.toLong(), total - sent).toInt()
                 val chunk = ByteArray(wanted)
-                var offset = 0
-                while (offset < wanted) {
-                    val count = input.read(chunk, offset, wanted - offset)
-                    if (count < 0) throw IOException("Unexpected end of video while reading upload chunk")
-                    offset += count
-                }
+                input.seek(sent)
+                input.readFully(chunk)
                 val endByte = sent + wanted - 1L
                 val put = URL(sessionUrl).openConnection() as HttpURLConnection
                 try {
@@ -90,28 +129,41 @@ object DriveUploader {
                     put.readTimeout = 180000
                     put.useCaches = false
                     put.setFixedLengthStreamingMode(wanted)
+                    put.setRequestProperty("Authorization", "Bearer $token")
                     put.setRequestProperty("Content-Type", "video/mp4")
                     put.setRequestProperty("Content-Range", "bytes $sent-$endByte/$total")
                     put.outputStream.use { output -> output.write(chunk); output.flush() }
                     val code = put.responseCode
                     val body = responseBody(put)
-                    if (code == 308) {
-                        // Google Drive accepted this chunk and is ready for the next range.
-                    } else if (code in 200..299 && endByte + 1L == total) {
-                        Log.i(TAG, "Drive upload completed for ${file.name}: $body")
-                    } else {
-                        Log.e(TAG, "Drive chunk upload HTTP $code at byte $sent: $body")
-                        throw IOException("Drive upload HTTP $code: $body")
+                    when {
+                        code == 308 -> {
+                            val acknowledged = acknowledgedBytes(put.getHeaderField("Range"))
+                            if (acknowledged <= sent) {
+                                throw IOException("Drive did not acknowledge upload chunk at byte $sent")
+                            }
+                            sent = acknowledged.coerceAtMost(total)
+                        }
+                        code in 200..299 && endByte + 1L == total -> {
+                            sent = total
+                            Log.i(TAG, "Drive upload completed for ${file.name}: $body")
+                        }
+                        else -> throw IOException("Drive upload HTTP $code at byte $sent: $body")
                     }
                 } finally {
                     put.disconnect()
                 }
-                sent += wanted
                 onProgress(sent, total)
             }
         }
+        sessionPrefs.edit().remove(sessionKey).apply()
         Log.i(TAG, "Uploaded ${file.name} ($sent/$total bytes)")
         return true
+    }
+
+    private fun acknowledgedBytes(range: String?): Long {
+        if (range.isNullOrBlank()) return 0L
+        val match = Regex("bytes=0-(\\d+)").find(range.trim()) ?: return 0L
+        return (match.groupValues[1].toLongOrNull() ?: -1L) + 1L
     }
 
     fun listUploadedFiles(context: Context, accountName: String): List<DriveVideoFile> {
