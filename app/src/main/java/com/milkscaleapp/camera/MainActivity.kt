@@ -239,15 +239,7 @@ class MainActivity : AppCompatActivity() {
                                 val control = camera?.cameraControl
                                 if (control != null) {
                                     updateZoomLabel(exposureIndexOverride = target)
-                                    val update = control.setExposureCompensationIndex(target)
-                                    update.addListener({
-                                        try {
-                                            update.get()
-                                            runOnUiThread { updateZoomLabel() }
-                                        } catch (e: Exception) {
-                                            android.util.Log.e("CameraApp", "Exposure adjustment failed", e)
-                                        }
-                                    }, androidx.core.content.ContextCompat.getMainExecutor(this@MainActivity))
+                                    requestExposureIndex(target)
                                 }
                             }
                         }
@@ -445,6 +437,46 @@ class MainActivity : AppCompatActivity() {
         val hidden = getSharedPreferences("camera_ui", MODE_PRIVATE).getBoolean("top_actions_hidden", false)
         topActionGroup.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
         topActionGroup.alpha = 1f
+    }
+
+    private var exposureRequestRunning = false
+    private var pendingExposureRequest: Int? = null
+
+    // Serialize CameraX exposure changes. During a fast finger drag, keep only
+    // the newest requested value instead of racing several sensor updates.
+    private fun requestExposureIndex(index: Int) {
+        pendingExposureRequest = index
+        dispatchExposureRequest()
+    }
+
+    private fun dispatchExposureRequest() {
+        if (exposureRequestRunning) return
+        val target = pendingExposureRequest ?: return
+        pendingExposureRequest = null
+        val control = camera?.cameraControl ?: return
+        exposureRequestRunning = true
+        val update = control.setExposureCompensationIndex(target)
+        update.addListener({
+            val failure = try {
+                update.get()
+                null
+            } catch (e: Exception) {
+                e
+            }
+            runOnUiThread {
+                exposureRequestRunning = false
+                if (failure != null) {
+                    android.util.Log.e("CameraApp", "Exposure adjustment failed for index $target", failure)
+                    if (pendingExposureRequest == null) {
+                        updateZoomLabel()
+                        Toast.makeText(this, "Camera could not change brightness", Toast.LENGTH_SHORT).show()
+                    }
+                } else if (pendingExposureRequest == null) {
+                    updateZoomLabel()
+                }
+                if (pendingExposureRequest != null) dispatchExposureRequest()
+            }
+        }, androidx.core.content.ContextCompat.getMainExecutor(this))
     }
 
     private fun updateZoomLabel(exposureIndexOverride: Int? = null, zoomOverride: Float? = null) {
