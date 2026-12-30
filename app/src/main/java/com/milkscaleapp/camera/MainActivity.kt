@@ -319,10 +319,6 @@ class MainActivity : AppCompatActivity() {
         }
         flash.gravity = Gravity.CENTER
         flash.includeFontPadding = false
-        flash.translationY = dp(4).toFloat()
-        controls.addView(flash, FrameLayout.LayoutParams(dp(40), dp(68), Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            marginEnd = dp(72)
-        })
         switchButton.gravity = Gravity.CENTER
         controls.addView(switchButton, FrameLayout.LayoutParams(dp(52), dp(68), Gravity.END or Gravity.CENTER_VERTICAL).apply {
             marginEnd = dp(8)
@@ -338,11 +334,11 @@ class MainActivity : AppCompatActivity() {
                 val zoomValue = metricText("1.0x")
                 zoomMetricValue = zoomValue
                 addView(zoomValue, LinearLayout.LayoutParams(-2, -1))
-                addView(label(" • ", 11f).apply {
+                addView(label(" • ", 12f).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     setTextColor(Color.WHITE)
                 }, LinearLayout.LayoutParams(-2, -1))
-                val exposureValue = metricText("1.0x")
+                val exposureValue = metricText("0.0")
                 exposureMetricValue = exposureValue
                 addView(exposureValue, LinearLayout.LayoutParams(-2, -1))
             }
@@ -350,8 +346,10 @@ class MainActivity : AppCompatActivity() {
             flash.apply {
                 setPadding(0, 0, 0, 0)
                 background = null
-                setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE)
+                setFontAwesomeIcon(this, R.drawable.ic_fa_bolt, Color.WHITE, iconSizeDp = 24)
+                contentDescription = "Toggle torch"
             }
+            addView(flash, LinearLayout.LayoutParams(dp(42), dp(36)))
         }
         val timerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -371,7 +369,7 @@ class MainActivity : AppCompatActivity() {
             addView(android.view.View(this@MainActivity).apply {
                 setBackgroundColor(Color.rgb(45,130,255))
             }, LinearLayout.LayoutParams(-1, dp(2)))
-            addView(metricRow, LinearLayout.LayoutParams(-1, dp(30)))
+            addView(metricRow, LinearLayout.LayoutParams(-1, dp(36)))
             addView(status)
             addView(timerRow, LinearLayout.LayoutParams(-1, dp(34)))
             addView(controls)
@@ -467,7 +465,7 @@ class MainActivity : AppCompatActivity() {
     private var zoomMetricValue: TextView? = null
     private var exposureMetricValue: TextView? = null
 
-    private fun metricText(initialValue: String): TextView = label(initialValue, 11f).apply {
+    private fun metricText(initialValue: String): TextView = label(initialValue, 13f).apply {
         gravity = Gravity.CENTER_VERTICAL
         setTextColor(Color.WHITE)
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -1215,14 +1213,21 @@ class MainActivity : AppCompatActivity() {
             val running = info.state == androidx.work.WorkInfo.State.RUNNING
             val paused = pausePrefs.getBoolean(name, false)
             val shownPercent = if (running) percent else 0
+            val failure = getSharedPreferences("upload_errors", MODE_PRIVATE).getString(name, null)
+            val stateText = when {
+                running -> null
+                !failure.isNullOrBlank() -> "Retrying • " + failure.take(55)
+                paused -> "Paused • Tap to resume"
+                else -> "Waiting to upload • Tap to retry"
+            }
             addVideoCard(
-                list, name, videoMeta(file), shownPercent, fileSizeLabel(file), null, paused
+                list, name, videoMeta(file), shownPercent, fileSizeLabel(file), stateText, paused
             ) { toggleUploadPause(name, target) }
         }
         val errorPrefs = getSharedPreferences("upload_errors", MODE_PRIVATE)
         untrackedPending.forEach { file ->
             val failure = errorPrefs.getString(file.name, null)
-            val hint = if (failure.isNullOrBlank()) null else "Upload failed • Tap to retry"
+            val hint = if (failure.isNullOrBlank()) "Waiting to upload • Tap to retry" else "Upload failed • " + failure.take(55) + " • Tap to retry"
             addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file), hint, pausePrefs.getBoolean(file.name, false)) {
                 toggleUploadPause(file.name, target)
             }
