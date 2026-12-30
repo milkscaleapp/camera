@@ -25,6 +25,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
         val cancelPrefs = applicationContext.getSharedPreferences("upload_cancellations", Context.MODE_PRIVATE)
         val stagePrefs = applicationContext.getSharedPreferences("upload_stages", Context.MODE_PRIVATE)
         val pausePrefs = applicationContext.getSharedPreferences("upload_pauses", Context.MODE_PRIVATE)
+        val errorPrefs = applicationContext.getSharedPreferences("upload_errors", Context.MODE_PRIVATE)
         val driveKey = "drive_${clip.name}"
         val githubKey = "github_${clip.name}"
         if (cancelPrefs.getBoolean(id.toString(), false)) {
@@ -97,6 +98,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (!clip.delete()) Log.w("DriveUploadWorker", "Uploaded clip could not be deleted: $filePath")
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
             pausePrefs.edit().remove(clip.name).apply()
+            errorPrefs.edit().remove(clip.name).apply()
             Result.success()
         } catch (e: UploadPausedException) {
             // Finish this WorkManager chain slot so the next queued video can upload.
@@ -111,13 +113,22 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             Result.success()
         } catch (e: GoogleAuthException) {
             Log.e("DriveUploadWorker", "Google authorization failed (attempt ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else Result.success()
+            if (runAttemptCount < 2) Result.retry() else {
+                errorPrefs.edit().putString(clip.name, e.message ?: "Google authorization failed").apply()
+                Result.success()
+            }
         } catch (e: IOException) {
             Log.e("DriveUploadWorker", "Upload failed (attempt ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else Result.success()
+            if (runAttemptCount < 2) Result.retry() else {
+                errorPrefs.edit().putString(clip.name, e.message ?: "Drive upload failed").apply()
+                Result.success()
+            }
         } catch (e: Exception) {
-            Log.e("DriveUploadWorker", "Unexpected upload failure; will retry", e)
-            Result.retry()
+            Log.e("DriveUploadWorker", "Unexpected upload failure (attempt ${runAttemptCount + 1})", e)
+            if (runAttemptCount < 2) Result.retry() else {
+                errorPrefs.edit().putString(clip.name, e.message ?: e.javaClass.simpleName).apply()
+                Result.success()
+            }
         }
     }
 
