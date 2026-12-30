@@ -69,7 +69,6 @@ class MainActivity : AppCompatActivity() {
     }
     private lateinit var flash: TextView
     private lateinit var zoomLabel: TextView
-    private lateinit var galleryButton: TextView
     private lateinit var switchButton: TextView
     private lateinit var topActionGroup: LinearLayout
     private lateinit var topActionStrip: LinearLayout
@@ -134,15 +133,20 @@ class MainActivity : AppCompatActivity() {
         }
         val brand = label("Camera", 18f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), 0, dp(6), 0) }
         drive = action("") {
-            selectTopAction(drive)
-            val signed = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
-            if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
+            safelyRunTopAction("Google Drive") {
+                selectTopAction(drive)
+                val signed = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
+                if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
+            }
         }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(this, R.drawable.ic_fa_cloud_upload) }
-        offlineButton = action("") { selectTopAction(offlineButton); showUploadQueue("phone") }.apply {
+        offlineButton = action("") { safelyRunTopAction("Phone videos") { selectTopAction(offlineButton); showUploadQueue("phone") } }.apply {
             contentDescription = "Phone Documents videos"
             setFontAwesomeIcon(this, R.drawable.ic_fa_mobile)
         }
-        github = action("") { selectTopAction(github); if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection() }.apply {
+        github = action("") { safelyRunTopAction("GitHub") {
+            selectTopAction(github)
+            if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection()
+        } }.apply {
             contentDescription = "GitHub shared video library"
             setFontAwesomeIcon(this, R.drawable.ic_fa_folder_open)
         }
@@ -256,28 +260,13 @@ class MainActivity : AppCompatActivity() {
             addView(preview, FrameLayout.LayoutParams(-1, -1))
         }
         root.addView(previewFrame, previewParams)
-        status = label("Connect Google Drive to enable recording", 13f).apply {
+        status = label("", 13f).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(0, 0, 0, 0)
         }
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        galleryButton = action("") {
-            // Open Xiaomi/Redmi Gallery directly. Do not fall back to Google Photos.
-            val miGallery = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(MediaStore.Files.getContentUri("external"), "*/*")
-                setPackage("com.miui.gallery")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (packageManager.resolveActivity(miGallery, 0) != null) {
-                startActivity(miGallery)
-            } else {
-                Toast.makeText(this, "Phone ki Gallery app nahi mili. Google Photos nahi khola gaya.", Toast.LENGTH_LONG).show()
-            }
-        }.apply {
-            gravity = Gravity.CENTER
-            contentDescription = "Open phone Gallery app"
-            setFontAwesomeIcon(this, R.drawable.ic_fa_image_landscape, iconSizeDp = 44)
-        }
+        // Record stays at the exact screen center. Torch is immediately beside
+        // the camera-switch control, vertically centered on the same control row.
+        val controls = FrameLayout(this).apply { minimumHeight = dp(68) }
         record = TextView(this).apply {
             text = "■"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = circle(Color.rgb(175, 20, 30), dp(3))
@@ -307,13 +296,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        // A View must be detached from any previous parent before it is added.
-        // This also protects Activity recreation from a duplicate-parent crash.
-        (galleryButton.parent as? android.view.ViewGroup)?.removeView(galleryButton)
         (record.parent as? android.view.ViewGroup)?.removeView(record)
         (switchButton.parent as? android.view.ViewGroup)?.removeView(switchButton)
-        controls.addView(galleryButton, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(18) })
-        controls.addView(record, LinearLayout.LayoutParams(dp(68), dp(68)))
+        controls.addView(record, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.CENTER))
         flash.apply {
             setPadding(0, 0, 0, 0)
             background = null
@@ -322,9 +307,13 @@ class MainActivity : AppCompatActivity() {
         flash.gravity = Gravity.CENTER
         flash.includeFontPadding = false
         flash.translationY = 0f
-        controls.addView(flash, LinearLayout.LayoutParams(dp(40), dp(68)))
+        controls.addView(flash, FrameLayout.LayoutParams(dp(40), dp(68), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            marginEnd = dp(66)
+        })
         switchButton.gravity = Gravity.CENTER
-        controls.addView(switchButton, LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(2) })
+        controls.addView(switchButton, FrameLayout.LayoutParams(dp(52), dp(68), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            marginEnd = dp(8)
+        })
         val metricRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -396,6 +385,15 @@ class MainActivity : AppCompatActivity() {
         registerInternetStatus()
     }
 
+
+    private fun safelyRunTopAction(label: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (e: Exception) {
+            android.util.Log.e("CameraApp", "$label button failed", e)
+            Toast.makeText(this, "$label could not open. Please try again.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun toggleTopActions() {
         if (!::topActionGroup.isInitialized) return
@@ -655,7 +653,8 @@ class MainActivity : AppCompatActivity() {
         val connected = account?.email != null && GoogleSignIn.hasPermissions(account, scope)
         drive.visibility = android.view.View.VISIBLE
         setFontAwesomeIcon(drive, R.drawable.ic_fa_cloud_upload)
-        if (recording == null) status.text = if (connected) "Drive connected • recording will start automatically" else "Connect Google Drive to start automatic recording"
+        // Keep the opening screen clean; connection state is shown by the icon indicator.
+        if (recording == null) status.text = ""
         updateConnectionIndicators()
     }
 
@@ -687,7 +686,7 @@ class MainActivity : AppCompatActivity() {
                 if ((driveReady || githubReady) && recording == null) {
                     startSegment()
                 } else {
-                    status.text = "Connect Google Drive or GitHub to start recording"
+                    status.text = ""
                 }
             } catch (_: Exception) { status.text = "Camera could not start. Check permissions." }
         }, executor)
