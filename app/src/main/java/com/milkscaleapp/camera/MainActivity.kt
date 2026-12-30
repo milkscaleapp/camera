@@ -14,6 +14,8 @@ import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
 import android.os.Bundle
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -81,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     private var recording: Recording? = null
     private var selector = CameraSelector.DEFAULT_BACK_CAMERA
     private var torch = false
+    private var torchToneGenerator: ToneGenerator? = null
     private var started = 0L
     private var accumulatedDurationMs = 0L
     private var nextVideoSequence = 0
@@ -588,7 +591,25 @@ class MainActivity : AppCompatActivity() {
     private fun toggleFlash() {
         val c = camera ?: return
         if (!c.cameraInfo.hasFlashUnit()) Toast.makeText(this, "Flash unavailable", Toast.LENGTH_SHORT).show()
-        else { torch = !torch; c.cameraControl.enableTorch(torch); selectTopAction(flash, torch) }
+        else {
+            torch = !torch
+            c.cameraControl.enableTorch(torch)
+            selectTopAction(flash, torch)
+            playTorchSound(torch)
+        }
+    }
+
+    private fun playTorchSound(enabled: Boolean) {
+        try {
+            if (torchToneGenerator == null) {
+                // Full-volume, short confirmation tone; only the torch button uses it.
+                torchToneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+            }
+            val tone = if (enabled) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_ACK
+            torchToneGenerator?.startTone(tone, 190)
+        } catch (e: RuntimeException) {
+            android.util.Log.w("CameraApp", "Torch sound unavailable", e)
+        }
     }
 
     private fun updateGitHubLabel() {
