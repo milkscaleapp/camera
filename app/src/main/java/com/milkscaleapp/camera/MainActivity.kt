@@ -997,7 +997,7 @@ class MainActivity : AppCompatActivity() {
         }
         render()
     }
-    private var uploadQueueDialog: AlertDialog? = null
+    private var uploadQueueDialog: android.app.Dialog? = null
     private var uploadQueueContainer: LinearLayout? = null
     private var uploadQueueSection = "drive"
     private var uploadQueueModeQueue = false
