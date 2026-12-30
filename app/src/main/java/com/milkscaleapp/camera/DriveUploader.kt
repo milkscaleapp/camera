@@ -111,6 +111,7 @@ object DriveUploader {
 
         // Google Drive requires resumable chunks to be multiples of 256 KiB.
         // 4 MiB chunks are more reliable on mobile data than large 8 MiB requests.
+        val activeSessionUrl = sessionUrl ?: throw IOException("Drive upload session is unavailable")
         val chunkSize = 4 * 1024 * 1024
         java.io.RandomAccessFile(file, "r").use { input ->
             while (sent < total) {
@@ -121,7 +122,7 @@ object DriveUploader {
                 input.seek(sent)
                 input.readFully(chunk)
                 val endByte = sent + wanted - 1L
-                val put = URL(sessionUrl).openConnection() as HttpURLConnection
+                val put = URL(activeSessionUrl).openConnection() as HttpURLConnection
                 try {
                     put.requestMethod = "PUT"
                     put.doOutput = true
