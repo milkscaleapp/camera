@@ -99,6 +99,14 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             stagePrefs.edit().remove(driveKey).remove(githubKey).apply()
             pausePrefs.edit().remove(clip.name).apply()
             errorPrefs.edit().remove(clip.name).apply()
+            postResultNotification(
+                clip,
+                "Video upload complete",
+                if (account.isNotBlank() && !githubToken.isNullOrBlank()) "Saved to Google Drive and GitHub"
+                else if (account.isNotBlank()) "Saved to Google Drive"
+                else "Saved to GitHub",
+                failed = false
+            )
             Result.success()
         } catch (e: UploadPausedException) {
             // Finish this WorkManager chain slot so the next queued video can upload.
@@ -115,18 +123,48 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             val detail = "Google authorization: " + (e.message ?: e.javaClass.simpleName)
             Log.e("DriveUploadWorker", "Google authorization failed (attempt ${runAttemptCount + 1})", e)
             errorPrefs.edit().putString(clip.name, detail).apply()
-            if (runAttemptCount < 2) Result.retry() else Result.success()
+            if (runAttemptCount < 2) Result.retry() else {
+                postResultNotification(clip, "Video upload failed", detail, failed = true)
+                Result.success()
+            }
         } catch (e: IOException) {
             val detail = e.message ?: "Drive upload failed"
             Log.e("DriveUploadWorker", "Upload failed (attempt ${runAttemptCount + 1})", e)
             errorPrefs.edit().putString(clip.name, detail).apply()
-            if (runAttemptCount < 2) Result.retry() else Result.success()
+            if (runAttemptCount < 2) Result.retry() else {
+                postResultNotification(clip, "Video upload failed", detail, failed = true)
+                Result.success()
+            }
         } catch (e: Exception) {
             val detail = e.message ?: e.javaClass.simpleName
             Log.e("DriveUploadWorker", "Unexpected upload failure (attempt ${runAttemptCount + 1})", e)
             errorPrefs.edit().putString(clip.name, detail).apply()
-            if (runAttemptCount < 2) Result.retry() else Result.success()
+            if (runAttemptCount < 2) Result.retry() else {
+                postResultNotification(clip, "Video upload failed", detail, failed = true)
+                Result.success()
+            }
         }
+    }
+
+    private fun postResultNotification(clip: File, title: String, message: String, failed: Boolean) {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(RESULT_CHANNEL_ID, "Upload results", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val icon = applicationContext.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.stat_sys_upload_done
+        val notification = NotificationCompat.Builder(applicationContext, RESULT_CHANNEL_ID)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText("$message · ${clip.name}")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$message\n${clip.name}"))
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        manager.notify(RESULT_NOTIFICATION_BASE + (clip.name.hashCode() and 0x3fffffff), notification)
     }
 
     private fun foregroundInfo(percent: Int): ForegroundInfo {
@@ -161,5 +199,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
     companion object {
         private const val CHANNEL_ID = "camera_video_uploads"
         private const val NOTIFICATION_ID = 7401
+        private const val RESULT_CHANNEL_ID = "camera_upload_results"
+        private const val RESULT_NOTIFICATION_BASE = 18000
     }
 }
