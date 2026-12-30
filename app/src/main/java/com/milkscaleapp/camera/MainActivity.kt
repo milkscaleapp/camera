@@ -999,9 +999,9 @@ class MainActivity : AppCompatActivity() {
         modes.addView(queueMode, LinearLayout.LayoutParams(0,dp(46),1f).apply { setMargins(dp(2),0,dp(4),0) })
         modes.addView(videosMode, LinearLayout.LayoutParams(0,dp(46),1f).apply { setMargins(dp(4),0,dp(2),0) })
         content.addView(modes)
-        val scroll = android.widget.ScrollView(this)
+        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3),dp(5),dp(3),dp(5)) }
-        scroll.addView(list)
+        scroll.addView(list, android.widget.ScrollView.LayoutParams(-1, -1))
         content.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         val pageTitle = when(section) { "drive" -> "Google Drive"; "github" -> "Shared Library"; else -> "Phone Videos" }
         // Use a fully custom dialog layout so the Close action is anchored to the true bottom edge.
@@ -1269,7 +1269,8 @@ class MainActivity : AppCompatActivity() {
         driveSkeleton?.stopShimmer()
         list.removeAllViews()
         list.gravity = Gravity.TOP
-        list.minimumHeight = dp(420)
+        val availableSkeletonHeight = dp(((resources.displayMetrics.heightPixels / resources.displayMetrics.density) * 0.78f).toInt() - 170).coerceAtLeast(dp(420))
+        list.minimumHeight = availableSkeletonHeight
 
         val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)?.email
         if (account == null) {
@@ -1283,7 +1284,7 @@ class MainActivity : AppCompatActivity() {
 
         val skeleton = ShimmerSkeletonView(this)
         driveSkeleton = skeleton
-        list.addView(skeleton, LinearLayout.LayoutParams(-1, dp(420)))
+        list.addView(skeleton, LinearLayout.LayoutParams(-1, availableSkeletonHeight))
 
         Thread {
             try {
@@ -1612,7 +1613,9 @@ class MainActivity : AppCompatActivity() {
             val rowHeight = dp(58).toFloat()
             val icon = dp(32).toFloat()
             val left = dp(4).toFloat()
-            for (i in 0 until 4) {
+            // Fill the entire visible Drive window with as many placeholder rows as fit.
+            val rowCount = kotlin.math.ceil((height - dp(8)).coerceAtLeast(0).toFloat() / rowHeight).toInt().coerceAtLeast(1)
+            for (i in 0 until rowCount) {
                 val top = dp(10).toFloat() + i * rowHeight
                 canvas.drawRoundRect(left, top, left + icon, top + dp(38), dp(6).toFloat(), dp(6).toFloat(), paint)
                 val textLeft = left + icon + dp(12)
@@ -1620,7 +1623,7 @@ class MainActivity : AppCompatActivity() {
                 // Short first line and a slightly longer second line, like a compact file title skeleton.
                 canvas.drawRoundRect(textLeft, top + dp(10), textLeft + textWidth * 0.40f, top + dp(23), dp(5).toFloat(), dp(5).toFloat(), paint)
                 canvas.drawRoundRect(textLeft, top + dp(34), textLeft + textWidth * 0.50f, top + dp(44), dp(5).toFloat(), dp(5).toFloat(), paint)
-                if (i < 3) {
+                if (i < rowCount - 1) {
                     paint.shader = null
                     paint.color = Color.rgb(238, 240, 243)
                     canvas.drawRect(left, top + rowHeight - dp(2), width - left, top + rowHeight - dp(1), paint)
