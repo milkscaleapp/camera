@@ -998,7 +998,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(44)))
         dialog.setContentView(content)
         val dialogHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
-        content.layoutParams = android.view.ViewGroup.LayoutParams(-1, dialogHeight)
+        content.layoutParams = android.widget.FrameLayout.LayoutParams(-1, dialogHeight)
         dialog.window?.apply {
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(22).toFloat() })
             setLayout(-1, dialogHeight)
