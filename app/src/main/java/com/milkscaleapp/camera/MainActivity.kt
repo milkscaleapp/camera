@@ -231,11 +231,24 @@ class MainActivity : AppCompatActivity() {
                             val exposure = camera?.cameraInfo?.exposureState
                             if (exposure != null && exposure.isExposureCompensationSupported) {
                                 val range = exposure.exposureCompensationRange
-                                // Smaller finger movement changes one supported exposure step.
-                                val steps = kotlin.math.round(-dy / dp(16).coerceAtLeast(1)).toInt()
+                                // Dragging upward increases exposure (brighter image); downward reduces it.
+                                // Use a more responsive travel distance so the change is visible on a phone screen.
+                                val stepDistance = dp(10).coerceAtLeast(1).toFloat()
+                                val steps = kotlin.math.round(-dy / stepDistance).toInt()
                                 val target = (gestureStartExposure + steps).coerceIn(range.lower, range.upper)
-                                updateZoomLabel(exposureIndexOverride = target)
-                                camera?.cameraControl?.setExposureCompensationIndex(target)
+                                val control = camera?.cameraControl
+                                if (control != null) {
+                                    updateZoomLabel(exposureIndexOverride = target)
+                                    val update = control.setExposureCompensationIndex(target)
+                                    update.addListener({
+                                        try {
+                                            update.get()
+                                            runOnUiThread { updateZoomLabel() }
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("CameraApp", "Exposure adjustment failed", e)
+                                        }
+                                    }, androidx.core.content.ContextCompat.getMainExecutor(this@MainActivity))
+                                }
                             }
                         }
                     }
@@ -446,7 +459,8 @@ class MainActivity : AppCompatActivity() {
         val evStops = if (step != null && step.denominator != 0) {
             index * step.numerator.toFloat() / step.denominator.toFloat()
         } else 0f
-        exposureMetricValue?.text = if (kotlin.math.abs(evStops) < 0.005f) "1.0x"
+        // Display the exposure value without a decorative plus icon.
+        exposureMetricValue?.text = if (kotlin.math.abs(evStops) < 0.005f) "0.0"
             else "%.1f".format(evStops)
     }
 
