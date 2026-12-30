@@ -134,17 +134,17 @@ class MainActivity : AppCompatActivity() {
         val brand = label("Camera", 18f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), 0, dp(6), 0) }
         drive = action("") {
             safelyRunTopAction("Google Drive") {
-                selectTopAction(drive)
+                markTopAction(drive, R.drawable.ic_fa_cloud_upload)
                 val signed = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
                 if (signed?.email != null && GoogleSignIn.hasPermissions(signed, scope)) showUploadQueue("drive") else connectDrive()
             }
         }.apply { contentDescription = "Google Drive videos"; setFontAwesomeIcon(this, R.drawable.ic_fa_cloud_upload) }
-        offlineButton = action("") { safelyRunTopAction("Phone videos") { selectTopAction(offlineButton); showUploadQueue("phone") } }.apply {
+        offlineButton = action("") { safelyRunTopAction("Phone videos") { markTopAction(offlineButton, R.drawable.ic_fa_mobile); showUploadQueue("phone") } }.apply {
             contentDescription = "Phone Documents videos"
             setFontAwesomeIcon(this, R.drawable.ic_fa_mobile)
         }
         github = action("") { safelyRunTopAction("GitHub") {
-            selectTopAction(github)
+            markTopAction(github, R.drawable.ic_fa_folder_open)
             if (!GitHubTokenStore.get(this@MainActivity).isNullOrBlank()) showUploadQueue("github") else showGitHubConnection()
         } }.apply {
             contentDescription = "GitHub shared video library"
@@ -306,9 +306,9 @@ class MainActivity : AppCompatActivity() {
         }
         flash.gravity = Gravity.CENTER
         flash.includeFontPadding = false
-        flash.translationY = 0f
+        flash.translationY = dp(4).toFloat()
         controls.addView(flash, FrameLayout.LayoutParams(dp(40), dp(68), Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            marginEnd = dp(66)
+            marginEnd = dp(72)
         })
         switchButton.gravity = Gravity.CENTER
         controls.addView(switchButton, FrameLayout.LayoutParams(dp(52), dp(68), Gravity.END or Gravity.CENTER_VERTICAL).apply {
@@ -388,11 +388,31 @@ class MainActivity : AppCompatActivity() {
 
     private fun safelyRunTopAction(label: String, action: () -> Unit) {
         try {
+            if (isFinishing || isDestroyed) return
             action()
-        } catch (e: Exception) {
-            android.util.Log.e("CameraApp", "$label button failed", e)
-            Toast.makeText(this, "$label could not open. Please try again.", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            android.util.Log.e("CameraApp", "$label button failed", t)
+            if (!isFinishing && !isDestroyed) {
+                Toast.makeText(this, "$label could not open: " + (t.message ?: t.javaClass.simpleName), Toast.LENGTH_LONG).show()
+            }
         }
+    }
+
+    // Update only the two affected icon drawables. Avoid rebuilding the entire
+    // top-action group while a click is being dispatched.
+    private fun markTopAction(view: TextView, iconRes: Int) {
+        val previous = selectedTopAction
+        if (previous != null && previous !== view) {
+            val previousRes = when (previous) {
+                offlineButton -> R.drawable.ic_fa_mobile
+                github -> R.drawable.ic_fa_folder_open
+                drive -> R.drawable.ic_fa_cloud_upload
+                else -> R.drawable.ic_fa_bolt
+            }
+            setFontAwesomeIcon(previous, previousRes, Color.WHITE)
+        }
+        selectedTopAction = view
+        setFontAwesomeIcon(view, iconRes, Color.rgb(111, 177, 255))
     }
 
     private fun toggleTopActions() {
