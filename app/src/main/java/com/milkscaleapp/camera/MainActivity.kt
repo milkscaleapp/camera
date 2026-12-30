@@ -1001,7 +1001,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(modes)
         val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3),dp(5),dp(3),dp(5)) }
-        scroll.addView(list, android.widget.ScrollView.LayoutParams(-1, -1))
+        scroll.addView(list, android.view.ViewGroup.LayoutParams(-1, -1))
         content.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         val pageTitle = when(section) { "drive" -> "Google Drive"; "github" -> "Shared Library"; else -> "Phone Videos" }
         // Use a fully custom dialog layout so the Close action is anchored to the true bottom edge.
