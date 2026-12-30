@@ -63,13 +63,17 @@ object DriveUploader {
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
             var sent = 0L
+            var lastProgressAt = System.nanoTime()
             onProgress(0L, totalSize)
-            connection.outputStream.use { output ->
+            // Buffer both disk reads and network writes. Progress callbacks are deliberately
+            // throttled: WorkManager database writes + notification updates for every 256 KB
+            // were adding avoidable overhead to large video uploads.
+            BufferedOutputStream(connection.outputStream, 1024 * 1024).use { output ->
                 output.write(header)
                 output.write(metadata)
                 output.write(fileHeader)
-                val buffer = ByteArray(256 * 1024)
-                file.inputStream().buffered(256 * 1024).use { input ->
+                val buffer = ByteArray(1024 * 1024)
+                BufferedInputStream(file.inputStream(), 1024 * 1024).use { input ->
                     while (true) {
                         if (shouldCancel()) throw UploadCancelledException()
                         if (shouldPause()) throw UploadPausedException()
@@ -77,7 +81,11 @@ object DriveUploader {
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         sent += count
-                        onProgress(sent, totalSize)
+                        val now = System.nanoTime()
+                        if (now - lastProgressAt >= 1_000_000_000L || sent == totalSize) {
+                            onProgress(sent, totalSize)
+                            lastProgressAt = now
+                        }
                     }
                 }
                 output.write(footer)
