@@ -112,23 +112,20 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
             cancelPrefs.edit().remove(id.toString()).apply()
             Result.success()
         } catch (e: GoogleAuthException) {
+            val detail = "Google authorization: " + (e.message ?: e.javaClass.simpleName)
             Log.e("DriveUploadWorker", "Google authorization failed (attempt ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else {
-                errorPrefs.edit().putString(clip.name, e.message ?: "Google authorization failed").apply()
-                Result.success()
-            }
+            errorPrefs.edit().putString(clip.name, detail).apply()
+            if (runAttemptCount < 2) Result.retry() else Result.success()
         } catch (e: IOException) {
+            val detail = e.message ?: "Drive upload failed"
             Log.e("DriveUploadWorker", "Upload failed (attempt ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else {
-                errorPrefs.edit().putString(clip.name, e.message ?: "Drive upload failed").apply()
-                Result.success()
-            }
+            errorPrefs.edit().putString(clip.name, detail).apply()
+            if (runAttemptCount < 2) Result.retry() else Result.success()
         } catch (e: Exception) {
+            val detail = e.message ?: e.javaClass.simpleName
             Log.e("DriveUploadWorker", "Unexpected upload failure (attempt ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else {
-                errorPrefs.edit().putString(clip.name, e.message ?: e.javaClass.simpleName).apply()
-                Result.success()
-            }
+            errorPrefs.edit().putString(clip.name, detail).apply()
+            if (runAttemptCount < 2) Result.retry() else Result.success()
         }
     }
 
