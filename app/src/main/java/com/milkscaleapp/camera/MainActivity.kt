@@ -894,6 +894,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun enqueueUpload(filePath: String, email: String) {
+        getSharedPreferences("upload_errors", MODE_PRIVATE).edit().remove(File(filePath).name).apply()
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             // Ask Android to start each finalized clip promptly, even while the next clip records.
             // If expedited quota is unavailable, WorkManager safely falls back to normal scheduling.
@@ -1185,8 +1186,11 @@ class MainActivity : AppCompatActivity() {
                 list, name, videoMeta(file), shownPercent, fileSizeLabel(file), null, paused
             ) { toggleUploadPause(name, target) }
         }
+        val errorPrefs = getSharedPreferences("upload_errors", MODE_PRIVATE)
         untrackedPending.forEach { file ->
-            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file), null, pausePrefs.getBoolean(file.name, false)) {
+            val failure = errorPrefs.getString(file.name, null)
+            val hint = if (failure.isNullOrBlank()) null else "Upload failed • Tap to retry"
+            addVideoCard(list, file.name, videoMeta(file), 0, fileSizeLabel(file), hint, pausePrefs.getBoolean(file.name, false)) {
                 toggleUploadPause(file.name, target)
             }
         }
