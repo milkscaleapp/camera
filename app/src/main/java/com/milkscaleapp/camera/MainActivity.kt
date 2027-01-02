@@ -1015,7 +1015,7 @@ class MainActivity : AppCompatActivity() {
                 android.util.Log.i(
                     "CameraApp",
                     "Bound " + (if (selector == CameraSelector.DEFAULT_FRONT_CAMERA) "front" else "back") +
-                        " camera; video resolution=" + video?.resolutionInfo?.resolution + ", viewport=" + videoAspectRatio
+                        " camera; video use case bound, viewport=" + videoAspectRatio
                 )
                 torch = false
                 updateZoomLabel()
