@@ -49,9 +49,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-video:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
-    implementation("androidx.camera:camera-effects:1.4.1")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
+    implementation("androidx.camera.media3:media3-effect:1.0.0-alpha04")
 }
