@@ -934,8 +934,9 @@ class MainActivity : AppCompatActivity() {
                         FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)
                     )
                 )
-                // Balanced Full-HD bitrate: substantially clearer than the old 1.5 Mbps 720p stream.
-                .setTargetVideoEncodingBitRate(4_000_000)
+                // Higher Full-HD bitrate to reduce visible macroblocking and square compression artifacts.
+                // 8 Mbps is a quality/size compromise for 1080p H.264; actual sensor/encoder limits still apply.
+                .setTargetVideoEncodingBitRate(8_000_000)
                 .build()
             val videoBuilder = VideoCapture.Builder(recorder)
             // Apply continuous focus, automatic exposure and white balance to the actual
