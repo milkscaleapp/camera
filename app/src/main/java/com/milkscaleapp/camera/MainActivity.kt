@@ -213,7 +213,7 @@ class MainActivity : AppCompatActivity() {
         topActionStrip.setOnLongClickListener { toggleTopActions(); true }
         root.addView(topActionStrip, LinearLayout.LayoutParams(-1, -2))
         preview = PreviewView(this).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
         preview.clipToOutline = false
@@ -949,6 +949,9 @@ class MainActivity : AppCompatActivity() {
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                // Request the same high-quality edge and noise processing for the encoded video stream.
+                .setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+                .setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
             video = videoBuilder.build()
             try {
                 provider.unbindAll()
