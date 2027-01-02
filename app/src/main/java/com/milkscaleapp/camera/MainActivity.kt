@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
     private var media3Effect: Media3Effect? = null
-    private var selectedToneName: String = "Original"
+    private var selectedToneName: String = "Auto"
     @Volatile private var faceDetectedForBeauty: Boolean = false
     private val faceAnalysisExecutor = Executors.newSingleThreadExecutor()
     private val faceDetector: FaceDetector by lazy {
@@ -798,6 +798,7 @@ class MainActivity : AppCompatActivity() {
                 .build()
         }
         return when (name) {
+            "Auto" -> listOf(hsl(5f, 0.8f), Contrast(0.035f * amount))
             "Natural" -> listOf(hsl(7f, 1.5f), Contrast(0.04f * amount))
             "Vivid" -> listOf(hsl(26f, 1f), Contrast(0.13f * amount))
             "Warm" -> listOf(rgb(1.07f, 1.02f, 0.92f), hsl(5f, 1f))
@@ -831,7 +832,7 @@ class MainActivity : AppCompatActivity() {
 
     @OptIn(UnstableApi::class)
     private fun showToneFilters() {
-        val names = arrayOf("Original", "Beauty", "Natural", "Vivid", "Warm", "Cool", "Golden", "Cinematic", "Vintage", "Black & White", "Negative")
+        val names = arrayOf("Auto", "Original", "Beauty", "Natural", "Vivid", "Warm", "Cool", "Golden", "Cinematic", "Vintage", "Black & White", "Negative")
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
