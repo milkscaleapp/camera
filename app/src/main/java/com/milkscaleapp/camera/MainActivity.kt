@@ -38,6 +38,10 @@ import com.google.android.gms.auth.GoogleAuthUtil
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.CameraEffect
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.effects.OverlayEffect
+import android.graphics.PorterDuff
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
@@ -80,6 +84,9 @@ class MainActivity : AppCompatActivity() {
     private var selectedTopAction: TextView? = null
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
+    private var overlayEffect: OverlayEffect? = null
+    @Volatile private var selectedToneColor: Int = Color.TRANSPARENT
+    private var selectedToneName: String = "Original"
     private var recording: Recording? = null
     private var selector = CameraSelector.DEFAULT_BACK_CAMERA
     private var torch = false
@@ -307,6 +314,16 @@ class MainActivity : AppCompatActivity() {
         (record.parent as? android.view.ViewGroup)?.removeView(record)
         (switchButton.parent as? android.view.ViewGroup)?.removeView(switchButton)
         controls.addView(record, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.CENTER))
+        val filterButton = action("◉") { showToneFilters() }.apply {
+            gravity = Gravity.CENTER
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            background = null
+            contentDescription = "Video color filters"
+        }
+        controls.addView(filterButton, FrameLayout.LayoutParams(dp(52), dp(68), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            marginStart = dp(8)
+        })
         flash.apply {
             setPadding(0, 0, 0, 0)
             background = null
@@ -745,6 +762,29 @@ class MainActivity : AppCompatActivity() {
         updateConnectionIndicators()
     }
 
+    private fun showToneFilters() {
+        val names = arrayOf("Original", "Natural Warm", "Golden", "Cool", "Sepia", "Rose", "Moody")
+        val colors = intArrayOf(
+            Color.TRANSPARENT,
+            Color.argb(24, 255, 177, 105),
+            Color.argb(42, 255, 154, 45),
+            Color.argb(34, 75, 145, 255),
+            Color.argb(55, 145, 92, 48),
+            Color.argb(32, 255, 90, 125),
+            Color.argb(34, 35, 45, 75)
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Video color filters")
+            .setSingleChoiceItems(names, names.indexOf(selectedToneName).coerceAtLeast(0)) { dialog, which ->
+                selectedToneName = names[which]
+                selectedToneColor = colors[which]
+                Toast.makeText(this, selectedToneName, Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun bindCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -776,7 +816,30 @@ class MainActivity : AppCompatActivity() {
             video = videoBuilder.build()
             try {
                 provider.unbindAll()
-                camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
+                val viewPort = preview.viewPort
+                if (viewPort != null) {
+                    val effect = overlayEffect ?: OverlayEffect(
+                        CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
+                        2,
+                        handler
+                    ) { error -> android.util.Log.e("CameraApp", "Video tone effect failed", error) }.also { overlayEffect = it }
+                    effect.setOnDrawListener { frame ->
+                        val tone = selectedToneColor
+                        if (tone != Color.TRANSPARENT) {
+                            frame.overlayCanvas.drawColor(tone, PorterDuff.Mode.SRC_OVER)
+                        }
+                        true
+                    }
+                    val group = UseCaseGroup.Builder()
+                        .setViewPort(viewPort)
+                        .addUseCase(previewUseCase)
+                        .addUseCase(video!!)
+                        .addEffect(effect)
+                        .build()
+                    camera = provider.bindToLifecycle(this, selector, group)
+                } else {
+                    camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
+                }
                 torch = false
                 updateZoomLabel()
                 val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
