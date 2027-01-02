@@ -766,55 +766,136 @@ class MainActivity : AppCompatActivity() {
         updateConnectionIndicators()
     }
 
+    private var selectedToneStrength: Float = 0.78f
+
     @OptIn(UnstableApi::class)
-    private fun effectsForTone(name: String): List<Effect> {
+    private fun effectsForTone(name: String, intensity: Float = selectedToneStrength): List<Effect> {
+        val amount = intensity.coerceIn(0f, 1f)
         val hsl = { saturation: Float, lightness: Float ->
             HslAdjustment.Builder()
-                .adjustSaturation(saturation)
-                .adjustLightness(lightness)
+                .adjustSaturation(saturation * amount)
+                .adjustLightness(lightness * amount)
                 .build()
         }
         val rgb = { red: Float, green: Float, blue: Float ->
             RgbAdjustment.Builder()
-                .setRedScale(red)
-                .setGreenScale(green)
-                .setBlueScale(blue)
+                .setRedScale(1f + (red - 1f) * amount)
+                .setGreenScale(1f + (green - 1f) * amount)
+                .setBlueScale(1f + (blue - 1f) * amount)
                 .build()
         }
         return when (name) {
-            "Natural" -> listOf(hsl(7f, 1.5f), Contrast(0.04f))
-            "Vivid" -> listOf(hsl(26f, 1f), Contrast(0.13f))
+            "Natural" -> listOf(hsl(7f, 1.5f), Contrast(0.04f * amount))
+            "Vivid" -> listOf(hsl(26f, 1f), Contrast(0.13f * amount))
             "Warm" -> listOf(rgb(1.07f, 1.02f, 0.92f), hsl(5f, 1f))
             "Cool" -> listOf(rgb(0.93f, 1.01f, 1.09f), hsl(4f, 0f))
-            "Golden" -> listOf(rgb(1.10f, 1.04f, 0.86f), hsl(9f, 2f), Contrast(0.06f))
-            "Cinematic" -> listOf(hsl(-13f, -1f), rgb(1.03f, 1.00f, 1.06f), Contrast(0.18f))
-            "Vintage" -> listOf(rgb(1.10f, 1.00f, 0.82f), hsl(-8f, 3f), Contrast(-0.05f))
-            "Black & White" -> listOf(RgbFilter.createGrayscaleFilter(), Contrast(0.12f))
-            "Negative" -> listOf(RgbFilter.createInvertedFilter())
+            "Golden" -> listOf(rgb(1.10f, 1.04f, 0.86f), hsl(9f, 2f), Contrast(0.06f * amount))
+            "Cinematic" -> listOf(hsl(-13f, -1f), rgb(1.03f, 1.00f, 1.06f), Contrast(0.18f * amount))
+            "Vintage" -> listOf(rgb(1.10f, 1.00f, 0.82f), hsl(-8f, 3f), Contrast(-0.05f * amount))
+            "Black & White" -> listOf(hsl(-100f, 0f), Contrast(0.12f * amount))
+            "Negative" -> if (amount >= 0.5f) listOf(RgbFilter.createInvertedFilter()) else emptyList()
             else -> emptyList()
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applySelectedTone() {
+        try {
+            media3Effect?.setEffects(effectsForTone(selectedToneName))
+        } catch (error: Exception) {
+            selectedToneName = "Original"
+            selectedToneStrength = 0.78f
+            media3Effect?.setEffects(emptyList())
+            Toast.makeText(this, "Filter unavailable on this camera", Toast.LENGTH_LONG).show()
+            android.util.Log.e("CameraApp", "Could not apply camera filter", error)
         }
     }
 
     @OptIn(UnstableApi::class)
     private fun showToneFilters() {
         val names = arrayOf("Original", "Natural", "Vivid", "Warm", "Cool", "Golden", "Cinematic", "Vintage", "Black & White", "Negative")
-        AlertDialog.Builder(this)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val strengthTitle = label("Filter strength  " + (selectedToneStrength * 100).toInt() + "%", 13f).apply {
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(4), 0, dp(2))
+        }
+        val strength = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = (selectedToneStrength * 100).toInt()
+        }
+        panel.addView(strengthTitle)
+        panel.addView(strength, LinearLayout.LayoutParams(-1, dp(42)))
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 2
+            useDefaultMargins = false
+            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
+        }
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Live video filters")
-            .setSingleChoiceItems(names, names.indexOf(selectedToneName).coerceAtLeast(0)) { dialog, which ->
-                selectedToneName = names[which]
-                try {
-                    media3Effect?.setEffects(effectsForTone(selectedToneName))
-                    Toast.makeText(this, selectedToneName, Toast.LENGTH_SHORT).show()
-                } catch (error: Exception) {
-                    selectedToneName = "Original"
-                    media3Effect?.setEffects(emptyList())
-                    Toast.makeText(this, "Filter unavailable on this camera", Toast.LENGTH_LONG).show()
-                    android.util.Log.e("CameraApp", "Could not apply camera filter", error)
+            .setView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(panel)
+                addView(grid)
+            })
+            .setPositiveButton("Done", null)
+            .setNegativeButton("Reset", null)
+            .create()
+
+        fun refreshChoices() {
+            grid.removeAllViews()
+            names.forEach { name ->
+                val selected = name == selectedToneName
+                val choice = TextView(this).apply {
+                    text = (if (selected) "✓  " else "") + name
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (selected) Color.WHITE else Color.rgb(35, 40, 48))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        setColor(if (selected) Color.rgb(35, 112, 220) else Color.rgb(238, 241, 246))
+                        if (selected) setStroke(dp(1), Color.rgb(35, 112, 220))
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    setOnClickListener {
+                        selectedToneName = name
+                        applySelectedTone()
+                        refreshChoices()
+                    }
                 }
-                dialog.dismiss()
+                val params = android.widget.GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = dp(44)
+                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                }
+                grid.addView(choice, params)
             }
-            .setNegativeButton("Close", null)
-            .show()
+        }
+        strength.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                selectedToneStrength = progress / 100f
+                strengthTitle.text = "Filter strength  " + progress + "%"
+                applySelectedTone()
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+        refreshChoices()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                selectedToneName = "Original"
+                selectedToneStrength = 0.78f
+                strength.progress = 78
+                applySelectedTone()
+                refreshChoices()
+            }
+        }
+        dialog.show()
     }
 
     private fun bindCamera() {
