@@ -756,12 +756,24 @@ class MainActivity : AppCompatActivity() {
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             val previewUseCase = previewBuilder.build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder()
-                // Prefer Full HD, falling back to the best supported lower quality.
-                .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
-                // 720p at a restrained bitrate keeps 3-minute clips far smaller.
-                .setTargetVideoEncodingBitRate(1_500_000)
+                // Prioritize 1080p on both lenses; CameraX falls back when a lens cannot provide it.
+                .setQualitySelector(
+                    QualitySelector.fromOrderedList(
+                        listOf(Quality.FHD, Quality.HD, Quality.SD),
+                        FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)
+                    )
+                )
+                // Balanced Full-HD bitrate: substantially clearer than the old 1.5 Mbps 720p stream.
+                .setTargetVideoEncodingBitRate(4_000_000)
                 .build()
-            video = VideoCapture.withOutput(recorder)
+            val videoBuilder = VideoCapture.Builder(recorder)
+            // Apply continuous focus, automatic exposure and white balance to the actual
+            // recording stream as well as the preview stream.
+            Camera2Interop.Extender(videoBuilder)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            video = videoBuilder.build()
             try {
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
