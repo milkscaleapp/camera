@@ -36,6 +36,7 @@ import androidx.appcompat.app.AlertDialog
 import android.accounts.Account
 import com.google.android.gms.auth.GoogleAuthUtil
 import androidx.camera.core.Camera
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.CameraEffect
@@ -47,6 +48,7 @@ import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.RgbFilter
 import androidx.media3.effect.Contrast
+import androidx.media3.effect.GaussianBlur
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
@@ -62,6 +64,11 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
@@ -91,6 +98,16 @@ class MainActivity : AppCompatActivity() {
     private var video: VideoCapture<Recorder>? = null
     private var media3Effect: Media3Effect? = null
     private var selectedToneName: String = "Original"
+    private var selectedToneStrength: Float = 0.78f
+    @Volatile private var faceDetectedForBeauty: Boolean = false
+    private val faceAnalysisExecutor = Executors.newSingleThreadExecutor()
+    private val faceDetector: FaceDetector by lazy {
+        FaceDetection.getClient(FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+            .enableTracking()
+            .build())
+    }
     private var recording: Recording? = null
     private var selector = CameraSelector.DEFAULT_BACK_CAMERA
     private var torch = false
@@ -772,10 +789,7 @@ class MainActivity : AppCompatActivity() {
     private fun effectsForTone(name: String, intensity: Float = selectedToneStrength): List<Effect> {
         val amount = intensity.coerceIn(0f, 1f)
         val hsl = { saturation: Float, lightness: Float ->
-            HslAdjustment.Builder()
-                .adjustSaturation(saturation * amount)
-                .adjustLightness(lightness * amount)
-                .build()
+            HslAdjustment.Builder().adjustSaturation(saturation * amount).adjustLightness(lightness * amount).build()
         }
         val rgb = { red: Float, green: Float, blue: Float ->
             RgbAdjustment.Builder()
@@ -792,8 +806,13 @@ class MainActivity : AppCompatActivity() {
             "Golden" -> listOf(rgb(1.10f, 1.04f, 0.86f), hsl(9f, 2f), Contrast(0.06f * amount))
             "Cinematic" -> listOf(hsl(-13f, -1f), rgb(1.03f, 1.00f, 1.06f), Contrast(0.18f * amount))
             "Vintage" -> listOf(rgb(1.10f, 1.00f, 0.82f), hsl(-8f, 3f), Contrast(-0.05f * amount))
-            "Black & White" -> listOf(hsl(-100f, 0f), Contrast(0.12f * amount))
-            "Negative" -> if (amount >= 0.5f) listOf(RgbFilter.createInvertedFilter()) else emptyList()
+            "Black & White" -> listOf(RgbFilter.createGrayscaleFilter(), Contrast(0.12f * amount))
+            "Negative" -> listOf(RgbFilter.createInvertedFilter())
+            // Face detection gates this subtle soft-focus look. Gaussian blur is applied
+            // to the whole frame by Media3; it is not a skin-only segmentation mask.
+            "Beauty" -> if (faceDetectedForBeauty && amount > 0f)
+                listOf(GaussianBlur(0.25f + 0.45f * amount), hsl(3f, 0.7f), Contrast(0.025f * amount))
+                else emptyList()
             else -> emptyList()
         }
     }
@@ -813,7 +832,7 @@ class MainActivity : AppCompatActivity() {
 
     @OptIn(UnstableApi::class)
     private fun showToneFilters() {
-        val names = arrayOf("Original", "Natural", "Vivid", "Warm", "Cool", "Golden", "Cinematic", "Vintage", "Black & White", "Negative")
+        val names = arrayOf("Original", "Beauty", "Natural", "Vivid", "Warm", "Cool", "Golden", "Cinematic", "Vintage", "Black & White", "Negative")
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
@@ -940,10 +959,35 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread { Toast.makeText(this, "Video filter could not start", Toast.LENGTH_SHORT).show() }
                     }.also { media3Effect = it }
                     effect.setEffects(effectsForTone(selectedToneName))
+                    val faceAnalysis = ImageAnalysis.Builder()
+                        .setTargetResolution(android.util.Size(480, 360))
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    faceAnalysis.setAnalyzer(faceAnalysisExecutor) { imageProxy ->
+                        val mediaImage = imageProxy.image
+                        if (mediaImage == null || selectedToneName != "Beauty") {
+                            imageProxy.close()
+                        } else {
+                            val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                            faceDetector.process(input)
+                                .addOnSuccessListener(faceAnalysisExecutor) { faces ->
+                                    val detected = faces.isNotEmpty()
+                                    if (faceDetectedForBeauty != detected) {
+                                        faceDetectedForBeauty = detected
+                                        runOnUiThread { if (selectedToneName == "Beauty") applySelectedTone() }
+                                    }
+                                }
+                                .addOnFailureListener(faceAnalysisExecutor) { error ->
+                                    android.util.Log.w("CameraApp", "Face detection failed", error)
+                                }
+                                .addOnCompleteListener(faceAnalysisExecutor) { imageProxy.close() }
+                        }
+                    }
                     val group = UseCaseGroup.Builder()
                         .setViewPort(viewPort)
                         .addUseCase(previewUseCase)
                         .addUseCase(video!!)
+                        .addUseCase(faceAnalysis)
                         .addEffect(effect)
                         .build()
                     camera = provider.bindToLifecycle(this, selector, group)
@@ -1738,6 +1782,8 @@ class MainActivity : AppCompatActivity() {
             recording?.stop()
         }
         try { media3Effect?.close() } catch (_: Exception) { }
+        try { faceDetector.close() } catch (_: Exception) { }
+        faceAnalysisExecutor.shutdown()
         media3Effect = null
         super.onDestroy()
     }
