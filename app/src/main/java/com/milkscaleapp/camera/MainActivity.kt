@@ -926,6 +926,9 @@ class MainActivity : AppCompatActivity() {
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                // Ask Camera2 for its higher-quality edge and noise processing when supported.
+                .setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+                .setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
             val previewUseCase = previewBuilder.build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             val recorder = Recorder.Builder()
                 // Prioritize 1080p on both lenses; CameraX falls back when a lens cannot provide it.
