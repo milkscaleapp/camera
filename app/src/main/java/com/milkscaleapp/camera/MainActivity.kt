@@ -98,7 +98,6 @@ class MainActivity : AppCompatActivity() {
     private var video: VideoCapture<Recorder>? = null
     private var media3Effect: Media3Effect? = null
     private var selectedToneName: String = "Original"
-    private var selectedToneStrength: Float = 0.78f
     @Volatile private var faceDetectedForBeauty: Boolean = false
     private val faceAnalysisExecutor = Executors.newSingleThreadExecutor()
     private val faceDetector: FaceDetector by lazy {
