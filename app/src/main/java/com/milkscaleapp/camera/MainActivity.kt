@@ -41,6 +41,9 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.CameraEffect
 import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ViewPort
+import android.util.Rational
+import android.content.res.Configuration
 import androidx.camera.media3.effect.Media3Effect
 import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
@@ -955,17 +958,33 @@ class MainActivity : AppCompatActivity() {
             video = videoBuilder.build()
             try {
                 provider.unbindAll()
-                val viewPort = preview.viewPort
-                if (viewPort != null) {
-                    val effect = media3Effect ?: Media3Effect(
-                        this,
-                        CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
-                        executor
-                    ) { error ->
-                        android.util.Log.e("CameraApp", "GPU video filter failed", error)
-                        runOnUiThread { Toast.makeText(this, "Video filter could not start", Toast.LENGTH_SHORT).show() }
-                    }.also { media3Effect = it }
-                    effect.setEffects(effectsForTone(selectedToneName))
+                // Do not derive the recording crop from the tall on-screen preview panel.
+                // Use a standard portrait/landscape video frame so the preview UI height
+                // cannot silently crop Full-HD recording down to a narrow 2:3 image.
+                val displayRotation = preview.display?.rotation ?: windowManager.defaultDisplay.rotation
+                val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+                val videoAspectRatio = if (portrait) Rational(9, 16) else Rational(16, 9)
+                val viewPort = ViewPort.Builder(videoAspectRatio, displayRotation)
+                    .setScaleType(ViewPort.FILL_CENTER)
+                    .build()
+                val effect = media3Effect ?: Media3Effect(
+                    this,
+                    CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
+                    executor
+                ) { error ->
+                    android.util.Log.e("CameraApp", "GPU video filter failed", error)
+                    runOnUiThread { Toast.makeText(this, "Video filter could not start", Toast.LENGTH_SHORT).show() }
+                }.also { media3Effect = it }
+                effect.setEffects(effectsForTone(selectedToneName))
+                val groupBuilder = UseCaseGroup.Builder()
+                    .setViewPort(viewPort)
+                    .addUseCase(previewUseCase)
+                    .addUseCase(video!!)
+                    .addEffect(effect)
+
+                // Face analysis is only needed by Beauty. Keeping a 480x360 analysis
+                // stream active for every other filter wastes camera bandwidth and GPU time.
+                if (selectedToneName == "Beauty") {
                     val faceAnalysis = ImageAnalysis.Builder()
                         .setTargetResolution(android.util.Size(480, 360))
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -990,17 +1009,14 @@ class MainActivity : AppCompatActivity() {
                                 .addOnCompleteListener(faceAnalysisExecutor) { imageProxy.close() }
                         }
                     }
-                    val group = UseCaseGroup.Builder()
-                        .setViewPort(viewPort)
-                        .addUseCase(previewUseCase)
-                        .addUseCase(video!!)
-                        .addUseCase(faceAnalysis)
-                        .addEffect(effect)
-                        .build()
-                    camera = provider.bindToLifecycle(this, selector, group)
-                } else {
-                    camera = provider.bindToLifecycle(this, selector, previewUseCase, video)
+                    groupBuilder.addUseCase(faceAnalysis)
                 }
+                camera = provider.bindToLifecycle(this, selector, groupBuilder.build())
+                android.util.Log.i(
+                    "CameraApp",
+                    "Bound " + (if (selector == CameraSelector.DEFAULT_FRONT_CAMERA) "front" else "back") +
+                        " camera; video resolution=" + video?.resolutionInfo?.resolution + ", viewport=" + videoAspectRatio
+                )
                 torch = false
                 updateZoomLabel()
                 val account = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
