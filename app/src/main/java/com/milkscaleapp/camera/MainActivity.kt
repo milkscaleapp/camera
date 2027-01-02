@@ -40,8 +40,13 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.CameraEffect
 import androidx.camera.core.UseCaseGroup
-import androidx.camera.effects.OverlayEffect
-import android.graphics.PorterDuff
+import androidx.camera.media3.effect.Media3Effect
+import androidx.media3.common.Effect
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.RgbAdjustment
+import androidx.media3.effect.RgbFilter
+import androidx.media3.effect.Contrast
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
@@ -84,8 +89,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedTopAction: TextView? = null
     private var camera: Camera? = null
     private var video: VideoCapture<Recorder>? = null
-    private var overlayEffect: OverlayEffect? = null
-    @Volatile private var selectedToneColor: Int = Color.TRANSPARENT
+    private var media3Effect: Media3Effect? = null
     private var selectedToneName: String = "Original"
     private var recording: Recording? = null
     private var selector = CameraSelector.DEFAULT_BACK_CAMERA
@@ -762,23 +766,51 @@ class MainActivity : AppCompatActivity() {
         updateConnectionIndicators()
     }
 
+    @OptIn(UnstableApi::class)
+    private fun effectsForTone(name: String): List<Effect> {
+        val hsl = { saturation: Float, lightness: Float ->
+            HslAdjustment.Builder()
+                .adjustSaturation(saturation)
+                .adjustLightness(lightness)
+                .build()
+        }
+        val rgb = { red: Float, green: Float, blue: Float ->
+            RgbAdjustment.Builder()
+                .setRedScale(red)
+                .setGreenScale(green)
+                .setBlueScale(blue)
+                .build()
+        }
+        return when (name) {
+            "Natural" -> listOf(hsl(7f, 1.5f), Contrast(0.04f))
+            "Vivid" -> listOf(hsl(26f, 1f), Contrast(0.13f))
+            "Warm" -> listOf(rgb(1.07f, 1.02f, 0.92f), hsl(5f, 1f))
+            "Cool" -> listOf(rgb(0.93f, 1.01f, 1.09f), hsl(4f, 0f))
+            "Golden" -> listOf(rgb(1.10f, 1.04f, 0.86f), hsl(9f, 2f), Contrast(0.06f))
+            "Cinematic" -> listOf(hsl(-13f, -1f), rgb(1.03f, 1.00f, 1.06f), Contrast(0.18f))
+            "Vintage" -> listOf(rgb(1.10f, 1.00f, 0.82f), hsl(-8f, 3f), Contrast(-0.05f))
+            "Black & White" -> listOf(RgbFilter.createGrayscaleFilter(), Contrast(0.12f))
+            "Negative" -> listOf(RgbFilter.createInvertedFilter())
+            else -> emptyList()
+        }
+    }
+
+    @OptIn(UnstableApi::class)
     private fun showToneFilters() {
-        val names = arrayOf("Original", "Natural Warm", "Golden", "Cool", "Sepia", "Rose", "Moody")
-        val colors = intArrayOf(
-            Color.TRANSPARENT,
-            Color.argb(24, 255, 177, 105),
-            Color.argb(42, 255, 154, 45),
-            Color.argb(34, 75, 145, 255),
-            Color.argb(55, 145, 92, 48),
-            Color.argb(32, 255, 90, 125),
-            Color.argb(34, 35, 45, 75)
-        )
+        val names = arrayOf("Original", "Natural", "Vivid", "Warm", "Cool", "Golden", "Cinematic", "Vintage", "Black & White", "Negative")
         AlertDialog.Builder(this)
-            .setTitle("Video color filters")
+            .setTitle("Live video filters")
             .setSingleChoiceItems(names, names.indexOf(selectedToneName).coerceAtLeast(0)) { dialog, which ->
                 selectedToneName = names[which]
-                selectedToneColor = colors[which]
-                Toast.makeText(this, selectedToneName, Toast.LENGTH_SHORT).show()
+                try {
+                    media3Effect?.setEffects(effectsForTone(selectedToneName))
+                    Toast.makeText(this, selectedToneName, Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    selectedToneName = "Original"
+                    media3Effect?.setEffects(emptyList())
+                    Toast.makeText(this, "Filter unavailable on this camera", Toast.LENGTH_LONG).show()
+                    android.util.Log.e("CameraApp", "Could not apply camera filter", error)
+                }
                 dialog.dismiss()
             }
             .setNegativeButton("Close", null)
@@ -818,18 +850,15 @@ class MainActivity : AppCompatActivity() {
                 provider.unbindAll()
                 val viewPort = preview.viewPort
                 if (viewPort != null) {
-                    val effect = overlayEffect ?: OverlayEffect(
+                    val effect = media3Effect ?: Media3Effect(
+                        this,
                         CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
-                        2,
-                        handler
-                    ) { error -> android.util.Log.e("CameraApp", "Video tone effect failed", error) }.also { overlayEffect = it }
-                    effect.setOnDrawListener { frame ->
-                        val tone = selectedToneColor
-                        if (tone != Color.TRANSPARENT) {
-                            frame.overlayCanvas.drawColor(tone, PorterDuff.Mode.SRC_OVER)
-                        }
-                        true
-                    }
+                        executor
+                    ) { error ->
+                        android.util.Log.e("CameraApp", "GPU video filter failed", error)
+                        runOnUiThread { Toast.makeText(this, "Video filter could not start", Toast.LENGTH_SHORT).show() }
+                    }.also { media3Effect = it }
+                    effect.setEffects(effectsForTone(selectedToneName))
                     val group = UseCaseGroup.Builder()
                         .setViewPort(viewPort)
                         .addUseCase(previewUseCase)
@@ -1627,6 +1656,8 @@ class MainActivity : AppCompatActivity() {
             continueAfterSegment = false
             recording?.stop()
         }
+        try { media3Effect?.close() } catch (_: Exception) { }
+        media3Effect = null
         super.onDestroy()
     }
     // A folded-corner video file symbol with a clear white play mark.
